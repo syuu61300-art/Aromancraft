@@ -244,7 +244,7 @@
   #t-fly-down{position:absolute;right:calc(var(--tb)*0.6);bottom:calc(var(--tb)*0.5);width:var(--tb);height:var(--tb)}
   #t-topbar{position:absolute;right:8px;top:8px;display:flex;gap:6px}
   #t-topbar .tb{width:calc(var(--tb)*0.75);height:calc(var(--tb)*0.68);border-radius:6px;font-size:calc(var(--tb)*0.3)}
-  body.touch #crosshair{display:none}
+  body.touch #crosshair{display:none}body.touch.aimc #crosshair{display:block}
   body.touch #hint{display:none}
   body.touch #status{top:calc(var(--tb)*0.8 + 10px)}
   body.touch #t-more{display:flex}
@@ -443,6 +443,7 @@
     <div class="setrow2"><span title="短いタップも取りこぼさず、左右・前後を同時に押したら後から押した方を優先">ラピッドトリガー</span><div class="seg"><button id="s-rt-on" class="small">オン</button><button id="s-rt-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>オートダッシュ</span><div class="seg"><button id="s-auto-on" class="small">オン</button><button id="s-auto-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>右上に時刻を表示</span><div class="seg"><button id="s-clock-on" class="small">オン</button><button id="s-clock-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>超軽量モード<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">MODとシェーダーを一時的にすべて止め、描画距離3・解像度をおさえて、見ている方向のチャンクだけ作ります（オフで元どおり）</small></span><div class="seg"><button id="s-lite-on" class="small">オン</button><button id="s-lite-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>FPS表示<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">右上に1秒あたりの描画回数を表示</small></span><div class="seg"><button id="s-fps-on" class="small">オン</button><button id="s-fps-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>パフォーマンス機能<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">FPS・処理時間のグラフ・描画量・解像度・メモリなどを表示</small></span><div class="seg"><button id="s-perfp-on" class="small">オン</button><button id="s-perfp-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>夜の明るさ自動調整</span><div class="seg"><button id="s-adapt-on" class="small">オン</button><button id="s-adapt-off" class="small">オフ</button></div></div>
@@ -3130,19 +3131,28 @@ function tickPotClouds(dt){
 }
 // ---------------------------------------------------------------- throwing things
 function throwItem(id){
-  const it=ITEMS[id],{o,d}=launchDir();
+  const it=ITEMS[id];if(it.throw==='pearl'){const now=performance.now();if(now<pearlReadyT)return null;pearlReadyT=now+1000;}
+  const{o,d}=launchDir();
   const q=addProj('thrown',o,d,it.throw==='potion'?16:22,{g:it.throw==='potion'?16:20,drag:0.1,tile:iconTile(id),item:id,kind2:it.throw});
   sfx.toss?sfx.toss():sfx.bowShoot&&sfx.bowShoot(0.3);startSwing();if(mode==='survival')consumeHeld(1);
   return q;
 }
+function pearlFree(x,y,z){for(const dx of[-0.3,0.3])for(const dz of[-0.3,0.3])for(const dy of[0.05,0.9,1.75])if(SOLID[world.getBlock(Math.floor(x+dx),Math.floor(y+dy),Math.floor(z+dz))])return false;return true;}
+// the cheapest free spot: backing off along the flight costs little, dropping a little more, climbing a lot (so a pearl
+// that hits the top of a wall or the underside of a roof leaves you in front of the wall, under the roof)
+const PEARL_TRY=(()=>{const L=[];for(const back of[0,0.3,0.6,0.9,1.2,1.6])for(const dy of[0,-0.3,-0.6,-0.9,-1.2,-1.5,-1.8,0.3,0.6])L.push([back,dy,back+(dy<0?-dy*0.8:dy*4)]);return L.sort((a,b)=>a[2]-b[2]);})();
+function pearlLand(p,v){const h=Math.hypot(v[0],v[2]),bx=h>0.01?-v[0]/h:0,bz=h>0.01?-v[2]/h:0;
+  for(const[back,dy]of PEARL_TRY){const x=p[0]+bx*back,y=p[1]+dy,z=p[2]+bz*back;if(pearlFree(x,y,z))return[x,y,z];}
+  return[p[0],p[1]+0.1,p[2]];}
+let pearlReadyT=0;
 function thrownHit(q,pos,mob){
   const k=q.kind2,it=ITEMS[q.item]||{};
+  if(q.remote){for(let i=0;i<5;i++)particles.push({x:pos[0],y:pos[1],z:pos[2],vx:(Math.random()-0.5)*3,vy:Math.random()*3,vz:(Math.random()-0.5)*3,life:0.45,tile:q.tile,u:0.4,v:0.4,s:0.05,smoke:false});return;}
   if(k==='snow'){for(let i=0;i<6;i++)particles.push({x:pos[0],y:pos[1],z:pos[2],vx:(Math.random()-0.5)*3,vy:Math.random()*3,vz:(Math.random()-0.5)*3,life:0.5,tile:T.SNOWBALL,u:0.4,v:0.4,s:0.05,smoke:false});
     if(mob)mobHurt(mob,['firespirit','jelly'].includes(mob.type)?3:0.01,hitDir(q),'proj');}
   else if(k==='egg'){if(mob)mobHurt(mob,0.01,hitDir(q),'proj');if(Math.random()<0.125&&typeof addMob==='function'){const c=addMob('chicken',pos[0],pos[1],pos[2],{baby:true});if(c)c.persist=true;}
     for(let i=0;i<6;i++)particles.push({x:pos[0],y:pos[1],z:pos[2],vx:(Math.random()-0.5)*3,vy:Math.random()*3,vz:(Math.random()-0.5)*3,life:0.5,tile:T.EGG,u:0.4,v:0.4,s:0.05,smoke:false});}
-  else if(k==='pearl'){tpSparks(player.pos);player.pos=[pos[0],pos[1]+0.1,pos[2]];player.vel=[0,0,0];player.fall=0;let y=Math.floor(player.pos[1]);
-    while(y<H-2&&(SOLID[world.getBlock(Math.floor(pos[0]),y,Math.floor(pos[2]))]||SOLID[world.getBlock(Math.floor(pos[0]),y+1,Math.floor(pos[2]))]))y++;player.pos[1]=Math.max(player.pos[1],y);
+  else if(k==='pearl'){if(player.dead)return;tpSparks(player.pos);player.pos=pearlLand(pos,q.vel||[0,0,0]);player.vel=[0,0,0];player.fall=0;
     hurt(2,'fall');sfx.teleport&&sfx.teleport(pos);tpSparks(player.pos);}
   else if(k==='potion'&&it.potion){const fx=it.potion.fx;sfx.glassBreak&&sfx.glassBreak(pos);
     for(let i=0;i<24;i++)particles.push({x:pos[0],y:pos[1],z:pos[2],vx:(Math.random()-0.5)*5,vy:Math.random()*4,vz:(Math.random()-0.5)*5,life:0.9,tile:iconTile(q.item),u:0.5,v:0.7,s:0.06,smoke:false});
@@ -4252,16 +4262,20 @@ const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,mov
 try{const s=store();const j=s&&s.getItem(SET_KEY);if(j)Object.assign(settings,JSON.parse(j));}catch(e){}
 settings.skin=clamp(settings.skin|0,0,5);
 // ---- key bindings (2 keys per action, editable in Settings) ----
-const KEY_ACTIONS=[['forward','前へ進む'],['back','後ろへ下がる'],['left','左へ移動'],['right','右へ移動'],['jump','ジャンプ・泳ぐ・上昇'],['sprint','ダッシュ（前進しながら）'],
+const KEY_ACTIONS=[['forward','前へ進む'],['back','後ろへ下がる'],['left','左へ移動'],['right','右へ移動'],['lookUp','視点を上へ'],['lookDown','視点を下へ'],['lookLeft','視点を左へ'],['lookRight','視点を右へ'],['jump','ジャンプ・泳ぐ・上昇'],['sprint','ダッシュ（前進しながら）'],
   ['sneak','しゃがむ・下降'],['inventory','持ち物・クラフト'],['drop','アイテムを捨てる'],['chat','チャット'],['command','コマンド入力'],['camera','視点の切り替え'],
   ['fly','飛行の切り替え（クリエイティブ）'],['pick','見ているブロックを手に取る'],['debug','座標などの表示'],['hud','画面表示を隠す']];
-const DEFAULT_KEYS={forward:['KeyW','ArrowUp'],back:['KeyS','ArrowDown'],left:['KeyA','ArrowLeft'],right:['KeyD','ArrowRight'],jump:['Space',''],sprint:['ShiftLeft','ShiftRight'],
+const DEFAULT_KEYS={forward:['KeyW',''],back:['KeyS',''],left:['KeyA',''],right:['KeyD',''],lookUp:['ArrowUp',''],lookDown:['ArrowDown',''],lookLeft:['ArrowLeft',''],lookRight:['ArrowRight',''],jump:['Space',''],sprint:['ShiftLeft','ShiftRight'],
   sneak:['ControlLeft','KeyC'],inventory:['KeyE',''],drop:['KeyQ',''],chat:['KeyT','Enter'],command:['Slash',''],camera:['F5','KeyV'],fly:['KeyF',''],pick:['KeyG',''],debug:['F3','KeyI'],hud:['F1','']};
 {const k=settings.keys&&typeof settings.keys==='object'?settings.keys:{};settings.keys={};
   for(const a in DEFAULT_KEYS){const v=k[a];settings.keys[a]=Array.isArray(v)?[String(v[0]||'').slice(0,24),String(v[1]||'').slice(0,24)]:DEFAULT_KEYS[a].slice();}
   if((settings.keysV|0)<2){settings.keysV=2;settings.keys.sprint=['ShiftLeft','ShiftRight'];
     for(const a in settings.keys)if(a!=='sprint')settings.keys[a]=settings.keys[a].map(c=>/^Shift/.test(c)?'':c);
-    if(!settings.keys.sneak[0]&&!settings.keys.sneak[1])settings.keys.sneak=DEFAULT_KEYS.sneak.slice();}}
+    if(!settings.keys.sneak[0]&&!settings.keys.sneak[1])settings.keys.sneak=DEFAULT_KEYS.sneak.slice();}
+  // v3: the arrows move from walking to turning the view (a key someone put on another action stays there)
+  if((settings.keysV|0)<3){settings.keysV=3;const AR={lookUp:'ArrowUp',lookDown:'ArrowDown',lookLeft:'ArrowLeft',lookRight:'ArrowRight'};
+    for(const a of['forward','back','left','right'])settings.keys[a]=settings.keys[a].map(c=>/^Arrow/.test(c)?'':c);
+    for(const a in AR){const used=Object.keys(settings.keys).some(b=>!(b in AR)&&settings.keys[b].includes(AR[a]));settings.keys[a]=used?['','']:[AR[a],''];}}}
 // rapid trigger: every press counts the moment it happens, even a tap shorter than one frame,
 // and of two opposite directions the one pressed last wins
 const keyT={},tapped={},JB={t:-1},FR={n:0};   // tapped[code] = the frame count when it went down: it counts for the next frame
@@ -5576,13 +5590,13 @@ function startHoldUse(){const id=heldId();if(isFood(id))return startEating();ret
 function startCharge(){
   const id=heldId(),k=kindOf(id);if(player.dead||!isChargeItem(id))return false;if(charge.on)return true;
   if((k==='bow'||k==='crossbow')&&!hasArrow()){toast('矢がありません');return false;}
-  Object.assign(charge,{on:true,t:0,id,slot:sel,stage:0,dir:null});
+  Object.assign(charge,{on:true,t:0,id,slot:sel,stage:0,dir:null,center:lookMode==='touch'});
   if(k==='bow')sfx.bowDraw();else if(k==='crossbow')sfx.xbLoad(0);else sfx.tridentReady();
   return true;
 }
-function stopCharge(){charge.on=false;}
+function stopCharge(){charge.on=false;charge.center=false;}
 function aimRay(o,d){
-  if(lookMode==='touch'&&touchAim){screenRay(touchAim[0],touchAim[1],o,d);return;}
+  if(lookMode==='touch'&&touchAim&&!charge.center){screenRay(touchAim[0],touchAim[1],o,d);return;}
   eyePos(o);dirVectors(player.yaw,player.pitch,d,tmpA,tmpB);
 }
 const _ao=[0,0,0],_ad=[0,0,0];
@@ -5592,17 +5606,18 @@ function chargeTick(dt,holding){
   const s=inv[charge.slot];
   if(state!=='play'||player.dead||sel!==charge.slot||!s||s.id!==charge.id){charge.on=false;return;}
   charge.t+=dt;const k=kindOf(charge.id);
-  if(holding&&lookMode==='touch'&&touchAim){aimRay(_ao,_ad);charge.dir=_ad.slice();}
+  if(holding&&lookMode==='touch'&&touchAim&&!charge.center){aimRay(_ao,_ad);charge.dir=_ad.slice();}
   if(k==='crossbow'){
     const st=charge.t<0.42?0:charge.t<0.84?1:2;if(st>charge.stage){charge.stage=st;sfx.xbLoad(st);}
-    if(charge.t>=XB_TIME){if(useArrow()){s.ld=1;invChanged();sfx.xbLoaded();}charge.on=false;return;}
-    if(!holding)charge.on=false;
+    if(charge.t>=XB_TIME){if(useArrow()){s.ld=1;invChanged();sfx.xbLoaded();}charge.on=false;charge.center=false;return;}
+    if(!holding){charge.on=false;charge.center=false;}
     return;
   }
   if(holding)return;
   charge.on=false;
-  if(k==='bow'){if(charge.t<0.12)return;const f=Math.min(1,charge.t/1.0),p=Math.min(1,(f*f+2*f)/3);if(!useArrow())return;shootArrow(p);damageTool();}
-  else if(k==='trident'){if(charge.t<0.45)return;throwTrident();}
+  if(k==='bow'){if(charge.t>=0.12){const f=Math.min(1,charge.t/1.0),p=Math.min(1,(f*f+2*f)/3);if(useArrow()){shootArrow(p);damageTool();}}}
+  else if(k==='trident'){if(charge.t>=0.45)throwTrident();}
+  charge.center=false;
 }
 function bowPull(){if(!charge.on||kindOf(charge.id)!=='bow')return 0;const f=Math.min(1,charge.t);return Math.min(1,(f*f+2*f)/3);}
 // ---------------------------------------------------------------- projectiles
@@ -5613,7 +5628,7 @@ function addProj(kind,o,d,speed,extra){
   const q=Object.assign({kind,pos:o.slice(),vel:[d[0]*speed,d[1]*speed,d[2]*speed],dir:d.slice(),age:0,stuck:false,ret:false,hit:new Set(),stuckT:0,remote:false,g:20,drag:0.2},extra||{});
   if(!q.remote){q.vel[0]+=player.vel[0]*0.5;q.vel[2]+=player.vel[2]*0.5;if(!player.onGround)q.vel[1]+=player.vel[1]*0.3;}
   if(projs.length>120)projs.shift();projs.push(q);
-  if(!q.remote&&typeof mpEmitProj==='function')mpEmitProj(kind,q.pos,q.vel);
+  if(!q.remote&&typeof mpEmitProj==='function'){const k2=kind==='thrown'?(q.kind2==='pearl'?'pearl':q.kind2==='snow'?'snow':null):kind;if(k2)mpEmitProj(k2,q.pos,q.vel);}
   return q;
 }
 function shootArrow(p){const{o,d}=launchDir();const crit=p>=0.99;
@@ -5758,6 +5773,7 @@ function drawProjectiles(buf){
   }
 }
 
+
 // ---------------------------------------------------------------- box models (players, mobs, items) built on the CPU each frame
 const mT=(x,y,z)=>[1,0,0,x,0,1,0,y,0,0,1,z];
 const mS=s=>[s,0,0,0,0,s,0,0,0,0,s,0];
@@ -5879,13 +5895,15 @@ function drawHumanoid(buf,skin,x,y,z,pose,sk,bl){
   const lgL=mChain(root,mT(-G.lx,G.hip,4*sn),mRX(legL),mRZ(0.03*fly)),lgR=mChain(root,mT(G.lx,G.hip,4*sn),mRX(legR),mRZ(-0.03*fly));
   const shL=mChain(lgL,mT(0,G.knee,0),mRX(kneeL),mT(0,-G.knee,0)),shR=mChain(lgR,mT(0,G.knee,0),mRX(kneeR),mT(0,-G.knee,0));
   // (thigh and shin overlap round the knee, the shin a hair thinner, so a bent knee never opens a gap)
+  const mf=st.mcf;
+  if(mf){mcLimb(buf,lgL,shL,G.th,G.sh,mf.ll,mf.llo,G.tv,G.sv,flash,sk,bl);mcLimb(buf,lgR,shR,G.th,G.sh,mf.rl,mf.rlo,G.tv,G.sv,flash,sk,bl);}else{
   pushBoxV(buf,lgL,...G.th,legLt,flash,sk,bl,0,G.tv);pushBoxV(buf,shL,...G.sh,legLt,flash,sk,bl,G.sv,1);
-  pushBoxV(buf,lgR,...G.th,legRt,flash,sk,bl,0,G.tv);pushBoxV(buf,shR,...G.sh,legRt,flash,sk,bl,G.sv,1);
+  pushBoxV(buf,lgR,...G.th,legRt,flash,sk,bl,0,G.tv);pushBoxV(buf,shR,...G.sh,legRt,flash,sk,bl,G.sv,1);}
   // torso: crouch hunches the shoulders forward; running leans the whole body well into the run
   const runLean=-0.34*run*ground-0.1*fly;
   const bodyM=sn?mChain(root,mT(0,G.top,0),mRX(-0.5),mT(0,-G.top,0)):mChain(root,mT(0,G.hip,0),mRX(runLean),mT(0,-G.hip,0));
   if(G.neck)pushBox(buf,bodyM,...G.neck,[st.neck,st.neck,st.neck,st.neck,st.neck,st.neck],flash,sk,bl);
-  pushBox(buf,bodyM,...G.body,st.cu?[st.bodySR,st.bodySL,st.bodyT,st.bodyT,st.bodyB,st.bodyF]:[st.bodyS,st.bodyS,st.bodyT,st.bodyT,st.bodyB,st.bodyF],flash,sk,bl);
+  if(mf)mcPart(buf,bodyM,G.body,mf.body,mf.bodyo,0.25,flash,sk,bl);else pushBox(buf,bodyM,...G.body,st.cu?[st.bodySR,st.bodySL,st.bodyT,st.bodyT,st.bodyB,st.bodyF]:[st.bodyS,st.bodyS,st.bodyT,st.bodyT,st.bodyB,st.bodyF],flash,sk,bl);
   // arms swing against the legs; relaxed sway when standing; spread a little when jumping
   const armAmp=(0.42+0.5*run)*amp*ground*(sn?0.6:1);
   const breath=Math.sin(t*1.7)*0.035*idle;
@@ -5903,14 +5921,14 @@ function drawHumanoid(buf,skin,x,y,z,pose,sk,bl){
   const elbow=k=>(0.12*(1-run)*amp+run*(1.25+0.3*k))*ground*(1-swim)*(1-aim)*(1-raise)*(1-eat);
   const aT=[st.armS,st.armS,st.armT,st.armU,st.armS,st.armS],aTR=st.cu?[st.armOR,st.armOL,st.armT,st.armU,st.armRB,st.armRF]:aT,aTL=st.cu?[st.armOR,st.armOL,st.armT,st.armU,st.armLB,st.armLF]:aT;
   const faR=mChain(armR,mT(0,G.elb,0),mRX(elbow(Math.sin(ph))+punch*0.2),mT(0,-G.elb,0));
-  pushBoxV(buf,armR,...G.ua,aTR,flash,sk,bl,0,G.uv);pushBoxV(buf,faR,...G.fa,aTR,flash,sk,bl,G.fv,1);
+  if(mf)mcLimb(buf,armR,faR,G.ua,G.fa,mf.ra,mf.rao,G.uv,G.fv,flash,sk,bl);else{pushBoxV(buf,armR,...G.ua,aTR,flash,sk,bl,0,G.uv);pushBoxV(buf,faR,...G.fa,aTR,flash,sk,bl,G.fv,1);}
   const armL=mChain(bodyM,mT(-G.ax,G.ay-sn,0),mRY(0.6*aim+(pose.shield?-0.5:0)),mRX(pose.shield?0.9:lerp(lerp(armLx,1.5+pit,aim),swLx,swim)),mRZ(lerp(-0.06-breath-spread,-swZ,swim)));
   const faL=mChain(armL,mT(0,G.elb,0),mRX(pose.shield?0:elbow(-Math.sin(ph))),mT(0,-G.elb,0));
-  pushBoxV(buf,armL,...G.ua,aTL,flash,sk,bl,0,G.uv);pushBoxV(buf,faL,...G.fa,aTL,flash,sk,bl,G.fv,1);
+  if(mf)mcLimb(buf,armL,faL,G.ua,G.fa,mf.la,mf.lao,G.uv,G.fv,flash,sk,bl);else{pushBoxV(buf,armL,...G.ua,aTL,flash,sk,bl,0,G.uv);pushBoxV(buf,faL,...G.fa,aTL,flash,sk,bl,G.fv,1);}
   if(pose.held)pushThing(buf,mChain(faR,mT(G.held[0],G.held[1],G.held[2]),mRX(-0.5),mS(1/HUMAN_S)),pose.held,0.32*((!isBlockId(pose.held)&&ITEMS[pose.held]&&ITEMS[pose.held].hs)||1),1,sk,bl);
   // head stays level while the body leans, then turns/looks
   const headM=mChain(bodyM,mT(0,G.hy-sn,0),mRX(sn?0.5:-runLean),mRY(-(pose.headYaw||0)),mRX(clamp(pose.pitch,-1.4,1.4)*(1-swim)+swimTilt*0.85));
-  pushBox(buf,headM,...G.head,st.cu?[st.headSR,st.headSL,st.headT,st.headU,st.headB,st.headF]:[st.headS,st.headS,st.headT,st.headU,st.headB,st.headF],flash,sk,bl);
+  if(mf)mcPart(buf,headM,G.head,mf.head,mf.heado,0.5,flash,sk,bl);else pushBox(buf,headM,...G.head,st.cu?[st.headSR,st.headSL,st.headT,st.headU,st.headB,st.headF]:[st.headS,st.headS,st.headT,st.headU,st.headB,st.headF],flash,sk,bl);
   if(pose.armor||pose.shieldHeld)drawArmorOn(buf,pose,{lgL,lgR,shL,shR,bodyM,armR,armL,faL,headM},flash,sk,bl);
 }
 function drawPig(buf,x,y,z,yaw,walk,amp,sk,bl,hurt,dying){
@@ -7699,7 +7717,7 @@ const pEye=[0,0,0],pFw=[0,0,0],tmpA=[0,0,0],tmpB=[0,0,0];
 let cssW=0,cssH=0,camYaw=0,camPitch=0;
 function resize(){
   // draw at (up to) the screen's real pixel density so the picture is sharp on phones; the Real Mod quality picks the limit
-  const cap=typeof realOn==='function'&&realOn()?modQ().dpr:2;
+  const cap=settings.lite?1:typeof realOn==='function'&&realOn()?modQ().dpr:2;
   const dpr=Math.max(0.5,Math.min(window.devicePixelRatio||1,cap)*(typeof perfDprScale==='function'?perfDprScale():1));
   const w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -7735,7 +7753,7 @@ function buildBlobs(){
   BLOBS.reset();const ex=eye[0],ez=eye[2],near=(p)=>Math.abs(p[0]-ex)<40&&Math.abs(p[2]-ez)<40;
   if(state!=='title'&&!player.dead&&camMode>0&&!specMode&&!player.riding)pushBlob(player.pos[0],player.pos[1],player.pos[2],0.6,0.9);
   for(const m of mobs)if(near(m.pos)&&m.def.move!=='boss'&&m.type!=='crystal')pushBlob(m.pos[0],m.pos[1],m.pos[2],Math.min(1.8,Math.max(0.35,m.hw*1.5)),m.deathT>0?0.45:0.9);
-  if(typeof MP!=='undefined')for(const r of MP.remotes.values())if(r.ready&&(r.d|0)===curDim&&near(r.pos))pushBlob(r.pos[0],r.pos[1],r.pos[2],0.6,0.9);
+  if(typeof MP!=='undefined')for(const r of MP.remotes.values())if(r.ready&&r.sp!==1&&(r.d|0)===curDim&&near(r.pos))pushBlob(r.pos[0],r.pos[1],r.pos[2],0.6,0.9);
   for(const it of items)if(near(it.pos))pushBlob(it.pos[0],it.pos[1],it.pos[2],0.28,0.7);
   blobMesh=uploadMesh(blobMesh,BLOBS,gl.DYNAMIC_DRAW);
 }
@@ -7761,7 +7779,7 @@ function buildDynamic(){
   }
   drawMobProjs(DYN);drawEyes(DYN);drawMarkers(DYN);pushWeather(DYN,rt,up);
   if(typeof MP!=='undefined')for(const r of MP.remotes.values()){
-    if(!r.ready||(r.d|0)!==curDim)continue;const L=lightAt(r.pos[0],r.pos[1]+1,r.pos[2]);
+    if(!r.ready||(r.d|0)!==curDim||r.sp===1)continue;const L=lightAt(r.pos[0],r.pos[1]+1,r.pos[2]);
     {if((r.air||0)>0.5&&!r._inAir){r._inAir=true;const sw=Math.sin(r.walk||0);r.lead=sw>0.15?1:sw<-0.15?-1:-(r.lead||-1);}else if((r.air||0)<0.2)r._inAir=false;}
     drawHumanoid(DYN,typeof cskRemoteIdx==='function'?cskRemoteIdx(r):r.skin,r.pos[0],r.pos[1]+(r.hopY||0),r.pos[2],{lead:r.lead||1,yaw:r.bodyYaw,headYaw:r.yaw-r.bodyYaw,pitch:r.pitch,walk:r.walk,amp:r.amp,run:r.run||0,air:r.air||0,swing:r.swing>0?1-r.swing:0,eat:r.eat?1:0,aim:r.aim?1:0,raise:r.raise?1:0,sneak:r.sneak,held:r.held,swim:r.swim||0,t:gameTime,hurt:r.hurtT>0?0.35+0.65*Math.min(1,r.hurtT/0.4):0,kick:hitKick(r)},L[0],L[1]);
   }
@@ -7789,7 +7807,7 @@ function buildDynamic(){
 }
 let equipP=1;
 function buildHand(){
-  HAND.reset();
+  HAND.reset();if(typeof DUEL!=='undefined'&&DUEL.on&&DUEL.spec)return;
   const id=heldId(),L=lightAt(player.pos[0],player.pos[1]+1.6,player.pos[2]),sk=L[0],hb=L[1];
   const p=swingNow(),s1=Math.sin(p*Math.PI),s2=Math.sin(Math.sqrt(p)*Math.PI),s3=Math.sin(p*p*Math.PI);
   const amp=settings.bob?(player.bobAmp||0):0,bs=Math.sin(bob*Math.PI),bob1=bs*0.026*amp,bob2=bs*bs*0.012*amp;
@@ -7799,7 +7817,7 @@ function buildHand(){
     const st=SKIN_TILES[skinIdx()]||SKIN_TILES[0],arm=st.cu?[st.armOR,st.armOL,st.armT,st.armU,st.armRB,st.armRF]:[st.armS,st.armS,st.armT,st.armU,st.armS,st.armS];
     // the arm is very close to the camera, so small moves read big: a short jab in (toward the crosshair), a lift, then a downward follow-through
     const M=mChain(mT(0.6+bob1-s2*0.05,-0.78-bob2-lift+s2*0.05-s3*0.04,-0.42-s1*0.14),mRY(0.35+s2*0.3),mRX(1.95+s2*0.2-s3*0.38),mRZ(-s2*0.12),mS(0.06));
-    pushBox(HAND,M,...(st.geo||HG_CLASSIC).fp,arm,1,sk,hb);
+    const fp=(st.geo||HG_CLASSIC).fp;if(st.mcf){pushBoxF(HAND,M,...fp,st.mcf.ra,1,sk,hb);if(st.mcf.rao)pushBoxF(HAND,M,...cskInfl(fp,0.25),st.mcf.rao,1,sk,hb);}else pushBox(HAND,M,...fp,arm,1,sk,hb);
   }else{
     const glow=isBlockId(id)&&GLOW[id],s1g=glow?1:sk,b1=glow?1:hb;
     if(isBlockId(id)&&!CROSS[id]&&!SHAPE[id]){
@@ -7870,7 +7888,7 @@ function render(){
   M4.view(view,eye,fw,rt,up);M4.mul(vp,proj,view);extractPlanes(vp);
   const sky=skyState();
   const under=state!=='title'&&player.headWater&&camMode===0,inLava=state!=='title'&&camMode===0&&world.getBlock(Math.floor(eye[0]),Math.floor(eye[1]),Math.floor(eye[2]))===B.LAVA;
-  const R=state==='title'?Math.min(settings.rd,5):settings.rd;
+  const R=state==='title'?Math.min(curRD(),5):curRD();
   const blind=player.fx&&(player.fx.blindness||player.fx.darkness)&&state!=='title';
   let fogEnd=inLava?3:under?22:blind?7:curDim===1?Math.min(R*16-2,72):R*16-2,fogStart=inLava?0:under?2:fogEnd*0.55,fogCol=inLava?[0.8,0.25,0.02]:under?[0.06,0.18,0.42]:sky.hor;
   if(typeof wpFog==='function'&&state!=='title'){const F=wpFog(fogStart,fogEnd,fogCol,inLava||blind,under);fogStart=F[0];fogEnd=F[1];fogCol=F[2];}   // the world types of the 統合MOD
@@ -8494,7 +8512,7 @@ function renderReal(){
   M4.view(view,eye,fw,rt,up);M4.mul(vp,proj,view);
   const sky=skyState();
   const under=state!=='title'&&player.headWater&&camMode===0,inLava=state!=='title'&&camMode===0&&world.getBlock(Math.floor(eye[0]),Math.floor(eye[1]),Math.floor(eye[2]))===B.LAVA;
-  const R=state==='title'?Math.min(settings.rd,5):settings.rd;
+  const R=state==='title'?Math.min(curRD(),5):curRD();
   // ---- light of the moment
   const sunUp=curDim?0:smooth(-0.05,0.12,sunDir[1])*(1-0.7*weather.rain),moonUp=curDim?0:smooth(-0.05,0.12,-sunDir[1])*(1-0.7*weather.rain),useSun=sunDir[1]>=0;
   const Ld=useSun?sunDir:[-sunDir[0],-sunDir[1],-sunDir[2]];
@@ -8998,7 +9016,7 @@ function syncSettingsUI(){
   seg('s-aj-on','s-aj-off','autoJump');seg('s-rt-on','s-rt-off','rapidTrigger');
   seg('s-adapt-on','s-adapt-off','nightAdapt');
   seg('s-clock-on','s-clock-off','showClock');
-  seg('s-fps-on','s-fps-off','showFps');seg('s-perfp-on','s-perfp-off','perfPanel');
+  seg('s-lite-on','s-lite-off','lite',()=>{if(typeof liteApply==='function')liteApply();});seg('s-fps-on','s-fps-off','showFps');seg('s-perfp-on','s-perfp-off','perfPanel');
   const mcSync=()=>{$('s-mc-dpad').classList.toggle('on',settings.moveCtl!=='stick');$('s-mc-stick').classList.toggle('on',settings.moveCtl==='stick');};mcSync();
   $('s-mc-dpad').onclick=()=>{settings.moveCtl='dpad';saveSettings();mcSync();applyMoveCtl();};
   $('s-mc-stick').onclick=()=>{settings.moveCtl='stick';saveSettings();mcSync();applyMoveCtl();};
@@ -9605,7 +9623,7 @@ function touchTick(){
   const fly=player.flying;$('t-jump').classList.toggle('hidden',fly);$('t-sneak').classList.toggle('hidden',settings.moveCtl!=='stick'||fly);$('t-fly-up').classList.toggle('hidden',!fly);$('t-fly-down').classList.toggle('hidden',!fly);
   const now=performance.now();
   for(const L of looks.values()){if(!L.moved&&!L.hold&&now-L.th>300&&frameCount-L.f0>=2){L.hold=true;touchAim=[L.x,L.y];updateTarget();
-    if(isHoldUse(heldId())&&!(target&&target.ent)){L.eat=true;startHoldUse();continue;}
+    {const hid=heldId();if(isHoldUse(hid)&&(isChargeItem(hid)||!(target&&target.ent))){L.eat=true;startHoldUse();continue;}}
     if(target&&target.ent){if(!wantsInteract(target.ent))attack(target.ent);}else{if(!target)startSwing();if(mode==='creative'){creativeBreak();repeatT=0.3;}}breakHeld=true;}}
 }
 const rayO=[0,0,0],rayD=[0,0,0];
@@ -9974,22 +9992,27 @@ function sanitizeState(s){
   if(!s||typeof s!=='object'||!Array.isArray(s.p)||s.p.length!==3)return null;
   const p=s.p.map(Number);if(!p.every(isFinite))return null;
   return{p:[clamp(p[0],-3e6,3e6),clamp(p[1],-64,512),clamp(p[2],-3e6,3e6)],y:num(s.y),x:clamp(num(s.x),-1.6,1.6),h:validItem(s.h|0)?s.h|0:0,k:clamp(s.k|0,0,5),a:s.a|0,d:clamp(s.d|0,0,2),
-    vi:clamp(s.vi|0,0,32),cs:typeof s.cs==='string'&&/^s[a-z0-9]{4,14}$/.test(s.cs)?s.cs:'',sd:typeof s.sd==='string'&&s.sd.length<=6000&&/^[A-Za-z0-9+/=]+$/.test(s.sd)?s.sd:''};
+    vi:clamp(s.vi|0,0,32),cs:typeof s.cs==='string'&&/^s[a-z0-9]{4,14}$/.test(s.cs)?s.cs:'',sd:typeof s.sd==='string'&&s.sd.length<=6000&&/^[A-Za-z0-9+/=]+$/.test(s.sd)?s.sd:'',
+    hp:clamp(s.hp|0,0,40),rd:clamp(s.rd|0,0,1e7),dd:s.dd?1:0,sp:clamp(s.sp|0,0,2),kb:typeof s.kb==='string'&&s.kb.length<=64?s.kb:'',ms:sanitizeMS(s.ms)};
 }
+// the host's match state (1v1 / 個人戦): phase, round, map, who is in, who is still up, scores, time left
+function sanitizeMS(m){if(!m||typeof m!=='object')return null;const S=v=>typeof v==='string'&&v.length<=64?v:'',L=a=>Array.isArray(a)?a.slice(0,16).map(S).filter(Boolean):[];
+  return{m:m.m==='f'?'f':'d',ph:clamp(m.ph|0,0,4),r:clamp(m.r|0,0,1e7),r0:clamp(m.r0|0,0,1e7),tl:clamp(m.tl|0,0,36000),am:clamp(m.am|0,0,31),ro:L(m.ro),al:L(m.al),w:S(m.w),mi:clamp(m.mi|0,0,1e7),
+    sc:Array.isArray(m.sc)?m.sc.slice(0,32).filter(e=>Array.isArray(e)&&S(e[0])).map(e=>[S(e[0]),clamp(e[1]|0,0,9999),clamp(e[2]|0,0,99999),cleanName(String(e[3]||''),true).slice(0,16)]):[]};}
 function sanitizeEdits(e){
   const out=[];if(!Array.isArray(e))return out;
   for(let i=0;i+3<e.length&&out.length<200000;i+=4){const x=e[i],y=e[i+1],z=e[i+2],id=e[i+3];
     if(Number.isInteger(x)&&Number.isInteger(y)&&Number.isInteger(z)&&Number.isInteger(id)&&y>=0&&y<3*H&&Math.abs(x)<3e6&&Math.abs(z)<3e6&&(id===0||(isBlockId(id)&&BLOCKS[id]))&&id!==B.BEDROCK)out.push(x,y,z,id);}
   return out;
 }
-const PROJ_KINDS=['arrow','trident','wind'];
+const PROJ_KINDS=['arrow','trident','wind','pearl','snow'];
 function sanitizeProj(m){if(!m||!PROJ_KINDS.includes(m.k))return null;const f=v=>Number.isFinite(+v)?+v:NaN;const p=[f(m.x),f(m.y),f(m.z)],v=Array.isArray(m.v)?m.v.slice(0,3).map(f):[];
   if(p.some(isNaN)||v.length!==3||v.some(isNaN)||Math.abs(p[0])>3e6||Math.abs(p[2])>3e6||p[1]<-64||p[1]>2600)return null;return{k:m.k,x:p[0],y:p[1],z:p[2],v:v.map(a=>clamp(a,-90,90))};}
 function sanitizeBoom(m){const x=m.x,y=m.y,z=m.z;return[x,y,z].every(Number.isInteger)&&y>=0&&y<3*H&&Math.abs(x)<3e6&&Math.abs(z)<3e6?{x,y,z}:null;}
 
 function peerErr(e){const t=e&&e.type||'';if(['network','socket-error','socket-closed','server-error','browser-incompatible','webrtc'].includes(t))return'PeerJS のサーバーにつながりません（'+t+'）。claude.ai の中では使えないので「claude.ai 共有ルーム」を選ぶか、HTML を自分のサイトに置いて開いてください';return'通信エラー: '+t;}
 const Online=(function(){
-  const PREFIX='aromancraft-',SEND_MS=120,JOIN_TIMEOUT=9000;
+  const PREFIX='aromancraft-',SEND_MS=60,JOIN_TIMEOUT=9000;
   const O={
     peer:null,isHost:false,myId:null,name:'Player',code:null,maxP:8,
     conns:{},hostConn:null,players:{},_h:{},_pos:null,_bcT:null,
@@ -10132,7 +10155,7 @@ const RoomNet={
     r.on('chat',m=>{if(m.sameTab)return;const d=m.data||{},t=cleanChat(d.t);if(t)this._emit('chat',{name:cleanName(d.n),text:t});});
     r.on('boom',m=>{if(m.sameTab)return;const b=sanitizeBoom(m.data||{})||sanitizeProj(m.data||{});if(b)this._emit('boom',b);});
     clearInterval(this._t);
-    this._t=setInterval(()=>this._tick(),100);
+    this._t=setInterval(()=>this._tick(),70);
   },
   _peers(peers){
     const list=[];
@@ -10207,7 +10230,8 @@ function wireNet(net){
     for(const q of list){
       let r=MP.remotes.get(q.id);
       if(!r){r={id:q.id,name:'',pos:q.s.p.slice(),tgt:q.s.p.slice(),yaw:q.s.y,tyaw:q.s.y,pitch:q.s.x,bodyYaw:q.s.y,walk:0,amp:0,swing:0,sneak:false,held:0,skin:0,ready:true,el:null,last:now};MP.remotes.set(q.id,r);}
-      if(q.n)r.name=q.n;r.d=q.s.d|0;if(r.holdT>0)r.pend=q.s.p;else r.tgt=q.s.p;r.tyaw=q.s.y;r.pitch=q.s.x;r.held=q.s.h;r.skin=q.s.k;r.vi=q.s.vi|0;r.cs=q.s.cs||'';if(q.s.cs&&q.s.sd&&typeof cskRemember==='function')cskRemember(q.s.cs,q.s.sd);r.sneak=!!(q.s.a&2);r.eat=!!(q.s.a&4);r.aim=!!(q.s.a&8);r.raise=!!(q.s.a&16);r.swimT=(q.s.a&32)?1:(q.s.a&64)?0.55:0;if((q.s.a&1)&&r.swing<=0)r.swing=1;{const hb=!!(q.s.a&128);if(hb&&!r.hb&&!(r.hurtT>0.12)&&typeof remoteHurtFx==='function')remoteHurtFx(r);r.hb=hb;}r.last=now;
+      if(q.n)r.name=q.n;r.d=q.s.d|0;if(r.holdT>0)r.pend=q.s.p;else r.tgt=q.s.p;r.tyaw=q.s.y;r.pitch=q.s.x;r.held=q.s.h;r.skin=q.s.k;r.vi=q.s.vi|0;r.cs=q.s.cs||'';if(q.s.cs&&q.s.sd&&typeof cskRemember==='function')cskRemember(q.s.cs,q.s.sd);r.hp=q.s.hp;r.rd=q.s.rd;r.dd=q.s.dd;r.sp=q.s.sp;r.kb=q.s.kb;r.ms=q.s.ms;
+      {const P=q.s.p,o=r.rxP;if(!o||o[0]!==P[0]||o[1]!==P[1]||o[2]!==P[2]||now-r.rxT>300){if(o){const g=Math.max(0.04,(now-r.rxT)/1000),v=[(P[0]-o[0])/g,(P[1]-o[1])/g,(P[2]-o[2])/g];r.vel=Math.hypot(v[0],v[2])>24?[0,0,0]:v;}r.rxP=P.slice();r.rxT=now;}}r.sneak=!!(q.s.a&2);r.eat=!!(q.s.a&4);r.aim=!!(q.s.a&8);r.raise=!!(q.s.a&16);r.swimT=(q.s.a&32)?1:(q.s.a&64)?0.55:0;if((q.s.a&1)&&r.swing<=0)r.swing=1;{const hb=!!(q.s.a&128);if(hb&&!r.hb&&!(r.hurtT>0.12)&&typeof remoteHurtFx==='function')remoteHurtFx(r);r.hb=hb;}r.last=now;
     }
   });
   net.on('left',({id,name})=>{removeRemote(id);if(name){addChat('',name+' が退出しました',true);sfx.leave();}});
@@ -10230,7 +10254,7 @@ function onWorldInfo(m){
   if(!MP.waitingWorld){if(typeof mpxFollow==='function')mpxFollow(m);return;}MP.waitingWorld=false;
   if(typeof mpxEnter==='function'&&mpxEnter(m))return;
   newWorld(m.seed|0);mode=m.mode==='survival'?'survival':'creative';resetPlayer();
-  if(m.ar){world.arena=true;world.arenaMap=typeof AR_MAPS!=='undefined'?Math.max(0,Math.min(AR_MAPS.length-1,(m.ar|0)-1)):0;curWorldId=null;if(typeof duelSetup==='function')duelSetup(false);beginLoading('1v1のアリーナを読み込み中…');return;}
+  if(m.ar){world.arena=true;world.arenaMap=typeof AR_MAPS!=='undefined'?Math.max(0,Math.min(AR_MAPS.length-1,(m.ar|0)-1)):0;curWorldId=null;if(typeof duelSetup==='function')duelSetup(false,m.ws&&m.ws.dm==='ffa'?'ffa':'duel');beginLoading('アリーナを読み込み中…');return;}
   rememberFriendWorld({wn:typeof m.wn==='string'?m.wn:'',hn:typeof m.hn==='string'?m.hn:'',seed:m.seed|0,mode});
   const sp=Array.isArray(m.spawn)&&m.spawn.length===3&&m.spawn.every(isFinite)?m.spawn.map(Number):spawnPoint;
   player.pos=[sp[0]+0.8,sp[1]+0.5,sp[2]+0.8];spawnPoint=player.pos.slice();dayTime=isFinite(m.time)?(((+m.time)%1)+1)%1:0.1;
@@ -10241,20 +10265,24 @@ function mpEmitBoom(x,y,z){if(MP.active)mpNet().boom(x,y+curDim*H,z);}
 const r2=v=>Math.round(v*100)/100;
 function mpEmitProj(k,p,v){if(MP.active)mpNet().proj({k,x:r2(p[0]),y:r2(p[1]+curDim*1000),z:r2(p[2]),v:v.map(r2)});}
 // a friend's arrow, trident or wind charge: drawn here, and a wind burst still pushes you
-function remoteProj(b){const d=Math.hypot(b.v[0],b.v[1],b.v[2])||1;const o={arrow:{g:20,drag:0.2},trident:{g:16,drag:0.1},wind:{g:0,drag:0}}[b.k];
+function remoteProj(b){const d=Math.hypot(b.v[0],b.v[1],b.v[2])||1;
+  if(b.k==='pearl'||b.k==='snow'){const id=b.k==='pearl'?I.SHADOW_PEARL:I.SNOWBALL;if(id===undefined)return;if(projs.length>120)projs.shift();
+    projs.push({kind:'thrown',kind2:'vis',item:id,tile:iconTile(id),pos:[b.x,b.y,b.z],vel:b.v.slice(),dir:[b.v[0]/d,b.v[1]/d,b.v[2]/d],age:0,stuck:false,ret:false,hit:new Set(),stuckT:0,remote:true,dmg:0,g:20,drag:0.1});return;}const o={arrow:{g:20,drag:0.2},trident:{g:16,drag:0.1},wind:{g:0,drag:0}}[b.k];
   const q={kind:b.k,pos:[b.x,b.y,b.z],vel:b.v.slice(),dir:[b.v[0]/d,b.v[1]/d,b.v[2]/d],age:0,stuck:false,ret:false,hit:new Set(),stuckT:0,remote:true,dmg:0,g:o.g,drag:o.drag};
   if(projs.length>120)projs.shift();projs.push(q);if(b.k==='wind')sfx.windThrow([b.x,b.y,b.z]);else if(b.k==='trident')sfx.tridentThrow([b.x,b.y,b.z]);else sfx.bowShoot(0.8,[b.x,b.y,b.z]);}
 function mpChat(t){if(MP.active)mpNet().chat(t);}
 function mpTick(dt){
   if(!MP.active)return;const net=mpNet();
-  net.sendPos({p:player.pos.map(v=>Math.round(v*100)/100),y:Math.round(player.yaw*1000)/1000,x:Math.round(player.pitch*1000)/1000,h:heldId(),k:settings.skin,a:(swingP<0.7?1:0)|(player.sneak?2:0)|(eating.on?4:0)|(((charge.on&&kindOf(charge.id)!=='trident')||slotLoaded(inv[sel]))?8:0)|(charge.on&&kindOf(charge.id)==='trident'?16:0)|((player.swimAmt||0)>0.8?32:(player.swimAmt||0)>0.3?64:0)|(player.hurtT>0?128:0),d:curDim,vi:typeof vipWire==='function'?vipWire():0,cs:typeof cskWire==='function'?cskWire().cs:'',sd:typeof cskWire==='function'?cskWire().sd:''});
+  net.sendPos({p:player.pos.map(v=>Math.round(v*100)/100),y:Math.round(player.yaw*1000)/1000,x:Math.round(player.pitch*1000)/1000,h:heldId(),k:settings.skin,a:(swingP<0.7?1:0)|(player.sneak?2:0)|(eating.on?4:0)|(((charge.on&&kindOf(charge.id)!=='trident')||slotLoaded(inv[sel]))?8:0)|(charge.on&&kindOf(charge.id)==='trident'?16:0)|((player.swimAmt||0)>0.8?32:(player.swimAmt||0)>0.3?64:0)|(player.hurtT>0?128:0),d:curDim,vi:typeof vipWire==='function'?vipWire():0,cs:typeof cskWire==='function'?cskWire().cs:'',sd:typeof cskWire==='function'?cskWire().sd:'',...(typeof mpStateExtra==='function'?mpStateExtra():null)});
   if(MP.pending.length){const e=MP.pending;MP.pending=[];for(let i=0;i<e.length;i+=8000)net.sendEdits(e.slice(i,i+8000));}
-  const now=performance.now(),k=1-Math.exp(-12*dt);
+  const now=performance.now(),k=1-Math.exp(-18*dt);
   for(const r of MP.remotes.values()){
     if(now-r.last>6000){removeRemote(r.id);continue;}
     const ox=r.pos[0],oz=r.pos[2];
-    if(Math.hypot(r.tgt[0]-r.pos[0],r.tgt[1]-r.pos[1],r.tgt[2]-r.pos[2])>12)r.pos=r.tgt.slice();
-    else for(let a=0;a<3;a++)r.pos[a]=lerp(r.pos[a],r.tgt[a],k);
+    let tg=r.tgt;if(r.vel&&!(r.holdT>0)&&r.rxT){const age=Math.min(0.2,(now-r.rxT)/1000),ex=[r.tgt[0]+r.vel[0]*age,r.tgt[1],r.tgt[2]+r.vel[2]*age];
+      if(!SOLID[world.getBlock(Math.floor(ex[0]),Math.floor(ex[1]+0.2),Math.floor(ex[2]))]&&!SOLID[world.getBlock(Math.floor(ex[0]),Math.floor(ex[1]+1.2),Math.floor(ex[2]))])tg=ex;}
+    if(Math.hypot(tg[0]-r.pos[0],tg[1]-r.pos[1],tg[2]-r.pos[2])>12)r.pos=tg.slice();
+    else for(let a=0;a<3;a++)r.pos[a]=lerp(r.pos[a],tg[a],k);
     const hs=dt>0?Math.hypot(r.pos[0]-ox,r.pos[2]-oz)/dt:0;
     const vy=dt>0?(r.pos[1]-(r.py===undefined?r.pos[1]:r.py))/dt:0;r.py=r.pos[1];
     r.amp=lerp(r.amp,Math.min(1,hs/4.4),1-Math.exp(-8*dt));r.walk+=hs*dt*1.2;r.run=lerp(r.run||0,clamp((hs-4.7)/1.0,0,1),1-Math.exp(-6*dt));r.air=lerp(r.air||0,Math.abs(vy)>1.5?1:0,1-Math.exp(-8*dt));
@@ -11638,155 +11666,209 @@ function arenaCastle(c,x,z,wx,wz,r,set){
     RoomNet.duel=function(m){if(this.room)this.room.emit('duel',m).catch(()=>{});};
   }
 })();
-function duelSend(m){if(typeof MP!=='undefined'&&MP.active){const n=mpNet();if(n&&n.duel)n.duel(Object.assign({n:myName()},m));}}
+function duelSend(m){if(typeof MP!=='undefined'&&MP.active){const n=mpNet();if(n&&n.duel)n.duel(Object.assign({n:myName(),f:myNetId()},m));}}
+// the id the others know me by (the shared room's peer id; with PeerJS the host is 'host' and a guest its own peer id)
+function myNetId(){if(typeof MP==='undefined'||!MP.active)return'me';if(MP.kind==='room')return(typeof RoomNet!=='undefined'&&RoomNet.myPeer)||'me';
+  return MP.isHost?'host':((typeof Online!=='undefined'&&Online.myId)||'me');}
 
-// ---------------------------------------------------------------- the match
-const DUEL={on:false,host:false,phase:'off',t:0,round:0,me:0,opp:0,oppHp:20,oppName:'',spawn:null,goT:0,ui:null,hpSendT:0,lastHp:-1,rules:null,res:null};
-function duelSetup(host){
-  DUEL.on=true;DUEL.host=host;DUEL.phase='wait';DUEL.round=0;DUEL.me=0;DUEL.opp=0;DUEL.oppHp=20;DUEL.oppName='';DUEL.goT=0;
+// ================================================================ the match — the host keeps one state, everyone follows it
+// Two modes on the same arenas:
+//  1v1 (duel): two players, best of three (first to two round wins); anyone else in the room watches.
+//  タイマン個人戦 (ffa): any number of players, every one for themselves, round after round; the last one standing wins
+//   the round. Whoever comes in while a round is on watches (flying, unseen, can't touch anything) and is in from the
+//   next round. Start points are spread evenly round a circle, so nobody lands on anybody.
+// The host decides everything and sends the whole state with its position many times a second (ms: phase, round, map,
+// who is in the round, who is still up, scores, time left). Everyone else only follows it — so a message that gets lost
+// on the way changes nothing for long, and the map, the round and the scores can't drift apart between players.
+// Hits are judged by whoever swings or shoots ('hit' to the one hit); going down is told ('dead') and also kept in each
+// player's own state (dd), so the host learns it either way.
+const DUEL={on:false,host:false,mode:'duel',phase:'off',t:0,round:0,rkey:'',mi:0,me:0,opp:0,oppHp:20,oppName:'',spawn:null,yaw:0,ui:null,rules:null,
+  ms:null,dead:false,deadBy:'',spec:false,lastHitBy:'',lastHitT:0,banner:'',played:false,lastProjHit:null,endShown:-1};
+const DM={ph:0,r:0,r0:0,tl:0,ro:[],al:[],w:'',sc:{},waitT:0,ft:0,downs:new Set(),mi:1};   // the host's own copy
+const DM_COUNT=3,DM_ROUND_MAX=180,DUEL_WIN=2,DUEL_MAX=3,DM_PH=['wait','count','fight','inter','end'];
+function duelSetup(host,dmode){
+  DUEL.on=true;DUEL.host=host;if(dmode)DUEL.mode=dmode;DUEL.phase='wait';DUEL.round=0;DUEL.rkey='';DUEL.mi=0;DUEL.me=0;DUEL.opp=0;DUEL.oppHp=20;DUEL.oppName='';
+  Object.assign(DUEL,{ms:null,dead:false,deadBy:'',spec:false,lastHitBy:'',banner:'',endShown:-1,lastProjHit:null});
+  Object.assign(DM,{ph:0,r:0,r0:0,tl:0,ro:[],al:[],w:'',sc:{},waitT:0,ft:0,downs:new Set(),mi:1,pair:''});
   if(!DUEL.rules)DUEL.rules=Object.assign({},gameRules);
   Object.assign(gameRules,{doMobSpawning:false,doDaylightCycle:false,doWeatherCycle:false,fallDamage:false,keepInventory:true,mobGriefing:false});
   mode='survival';dayTime=0.25;if(typeof weather!=='undefined'){weather.kind='clear';weather.rain=0;}
-  DUEL.spawn=host?[-22.5,AR.G+44,0.5]:[22.5,AR.G+44,0.5];DUEL.yaw=host?Math.PI/2:-Math.PI/2;
+  const s=dmSpawn(host?0:1,2,0);DUEL.spawn=s.pos;DUEL.yaw=s.yaw;
   resetPlayer();player.pos=DUEL.spawn.slice();player.yaw=DUEL.yaw;player.pitch=-0.35;spawnPoint=player.pos.slice();
+  const s0=dmSpawn(host?0:1,2,0);DUEL.spawn=s0.pos;
 }
 function duelExit(){
   if(!DUEL.on)return;DUEL.on=false;DUEL.phase='off';
   if(DUEL.rules){Object.assign(gameRules,DUEL.rules);DUEL.rules=null;}
-  Object.assign(DUEL,{round:0,me:0,opp:0,oppHp:20,oppName:'',goT:0,banner:'',readyMe:false,readyOpp:false,sentReady:false,landed:false});
-  document.body.classList.remove('duel-hidehp','duel-on');
-  if(DUEL.ui){DUEL.ui.root.style.display='none';DUEL.ui.res.style.display='none';DUEL.ui.vs.style.display='none';DUEL.ui.msg.style.display='none';DUEL.ui.count.textContent='';}
+  Object.assign(DUEL,{round:0,rkey:'',me:0,opp:0,oppHp:20,oppName:'',banner:'',ms:null,dead:false,spec:false,endShown:-1});
+  player.flying=false;document.body.classList.remove('duel-hidehp','duel-on','duel-spec');
+  if(DUEL.ui){DUEL.ui.root.style.display='none';DUEL.ui.res.style.display='none';DUEL.ui.vs.style.display='none';DUEL.ui.msg.style.display='none';DUEL.ui.count.textContent='';DUEL.ui.board.style.display='none';}
   if(state==='overlay'&&OVL.id==='duel-none'){state='title';OVL.id=null;}
   if(typeof freeCastleMesh==='function')freeCastleMesh();
-  // nothing of the arena stays behind: the title shows a normal world again, and the duel gear is gone
+  // nothing of the arena stays behind: the title shows a normal world again, and the match gear is gone
   if(world&&world.arena){try{const w=typeof worldsList==='function'&&worldsList().find(v=>!v.friend);newWorld(w?w.seed|0:seedFromString(''));
       titleCam.x=spawnPoint[0];titleCam.z=spawnPoint[2];titleCam.y=Math.max(spawnPoint[1]+18,SEA+30);}catch(e){console.warn(e);}}
   resetPlayer();particles.length=0;items.length=0;
 }
-// random gear: a sword, an axe, blocks, something to heal, and two extras
-const DUEL_KIT={
-  sword:[['WOOD_SWORD',2],['STONE_SWORD',5],['COPPER_SWORD',4],['GOLD_SWORD',3],['IRON_SWORD',5],['DIAMOND_SWORD',2],['FANG_SWORD',2]],
-  axe:[['WOOD_AXE',2],['STONE_AXE',5],['COPPER_AXE',4],['GOLD_AXE',3],['IRON_AXE',4],['DIAMOND_AXE',2]],
-  block:[['COBBLE',32,5],['PLANKS',32,5],['STONEBRICK',24,3],['SANDSTONE',32,3],['WOOL_W',32,3],['GLASS',16,2]],
-  heal:[['GOLDEN_APPLE',2,3],['GOLDEN_APPLE',1,4],['COOKED_BEEF',5,4],['BREAD',8,4],['PORK_COOKED',5,3],['APPLE',6,2]],
-  extra:[['BOW',1,5,'ARROW',16],['CROSSBOW',1,3,'ARROW',12],['SHIELD',1,5],['SNOWBALL',16,4],['SHADOW_PEARL',2,3],['FISHING_ROD',1,3],['WATER_BUCKET',1,3],['LAVA_BUCKET',1,2],
-    ['TRIDENT',1,2],['COBWEB',4,2],['TNT',3,2,'FLINT_STEEL',1],['IRON_CHEST',1,3],['IRON_HELMET',1,3],['DIAMOND_CHEST',1,1],['CHAIN_LEGS',1,2]],
-};
-function idOf(k){return I[k]!==undefined?I[k]:B[k];}
-function kitPick(list,wi){const L=list.filter(e=>idOf(e[0])!==undefined);let s=0;for(const e of L)s+=e[wi]||1;let r=Math.random()*s;for(const e of L){r-=e[wi]||1;if(r<=0)return e;}return L[0];}
-function duelLoadout(){
-  inv.fill(null);ARMOR.fill(null);sel=0;const give=(id,n)=>{if(id===undefined)return;const it=ITEMS[id];
-    if(it&&it.armor&&!ARMOR[it.armor.part]){ARMOR[it.armor.part]={id,n:1,d:0};return;}if(it&&it.shield&&!ARMOR[4]){ARMOR[4]={id,n:1,d:0};return;}
-    const i=inv.findIndex(s=>!s);if(i>=0)inv[i]={id,n:Math.min(n,maxStack(id)),d:0};};
-  const sw=kitPick(DUEL_KIT.sword,1),ax=kitPick(DUEL_KIT.axe,1),bl=kitPick(DUEL_KIT.block,2),he=kitPick(DUEL_KIT.heal,2);
-  give(idOf(sw[0]),1);give(idOf(ax[0]),1);give(idOf(bl[0]),bl[1]);give(idOf(he[0]),he[1]);
-  const ex=[];for(let k=0;k<2;k++){let e;let tries=0;do{e=kitPick(DUEL_KIT.extra,2);tries++;}while(ex.includes(e)&&tries<10);ex.push(e);give(idOf(e[0]),e[1]);if(e[3])give(idOf(e[3]),e[4]);}
-  invChanged();renderHotbar&&renderHotbar();
-  const names=[sw,ax,bl,he,...ex].map(e=>itemName(idOf(e[0])));addChat('','配られた装備: '+names.join('、'),true);
-}
-function duelUI(){
-  if(DUEL.ui)return DUEL.ui;
-  const st=document.createElement('style');st.textContent=`body.duel-hidehp #stats{visibility:hidden}
-   #duel-root{position:fixed;inset:0;pointer-events:none;z-index:6;font-family:inherit;color:#fff;text-shadow:2px 2px 0 #000}
-   #duel-count{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:min(22vw,150px);font-weight:bold;letter-spacing:.05em}
-   #duel-msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:20px;background:rgba(0,0,0,.45);padding:6px 14px;border-radius:6px;white-space:nowrap}
-   #duel-vs{position:absolute;right:12px;top:34px;display:flex;gap:8px;align-items:center;font-size:13px;color:#fff;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.55)}#duel-vs span{max-width:7em;overflow:hidden;text-overflow:ellipsis}
-   body.duel-on #hint{display:none}
-   #duel-vs .bar{width:min(18vw,150px);height:10px;background:#300;border:1px solid #000;border-radius:3px;overflow:hidden}#duel-vs .bar div{height:100%;background:linear-gradient(#ff6a6a,#c22)}
-   #duel-res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(16,20,26,.92);border:3px solid #556;border-radius:8px;padding:20px 28px;text-align:center;pointer-events:auto;min-width:260px}
-   #duel-res h2{font-size:42px;margin:0 0 6px}#duel-res .sc{font-size:18px;margin-bottom:14px}#duel-res button{margin:4px;min-width:120px}`;
-  document.head.appendChild(st);
-  const root=document.createElement('div');root.id='duel-root';root.innerHTML='<div id="duel-msg"></div><div id="duel-count"></div><div id="duel-vs" style="display:none"></div><div id="duel-res" style="display:none"></div>';
-  document.body.appendChild(root);DUEL.ui={root,msg:root.querySelector('#duel-msg'),count:root.querySelector('#duel-count'),vs:root.querySelector('#duel-vs'),res:root.querySelector('#duel-res')};return DUEL.ui;
-}
-// A match is best of three (first to two round wins). Between rounds both players stay on the arena floor for a moment;
-// once both are standing on the ground they are sent back up to their start points and the next countdown begins.
-const DUEL_WIN=2,DUEL_MAX=3;
-function duelStartCount(r){
-  DUEL.round=r;DUEL.phase='count';DUEL.t=3;DUEL.landed=false;DUEL.oppHp=20;DUEL.readyMe=false;DUEL.readyOpp=false;DUEL.sentReady=false;
-  if(DUEL.ui)DUEL.ui.res.style.display='none';
-  if(state==='overlay'&&OVL.id==='duel-none'){state='play';OVL.id=null;requestLock();}
-  resetPlayer();player.pos=DUEL.spawn.slice();player.yaw=DUEL.yaw;player.pitch=-0.35;duelLoadout();sfx.click&&sfx.click();
-}
+// where the i-th of n players starts: evenly round a circle (a 1v1 on the two sides, as always), high in the sky
+function dmSpawn(i,n,r){n=Math.max(2,n|0);const a=Math.PI+2*Math.PI*i/n+(n>2?((r|0)%9)*0.37:0),R=n>2?22:22.5,x=Math.cos(a)*R,z=Math.sin(a)*R;
+  return{pos:[Math.round(x*100)/100,AR.G+44,Math.round(z*100)/100+0.5],yaw:Math.atan2(-x,z)};}
+// ---- watching: flying, unseen by the others, nothing to hit or be hit by, nothing in your hands
+// how: 'join' (an overview from above the edge, looking at the middle), 'died' (rise from where you fell), anything else: stay
+function dmSpecOn(how){const was=DUEL.spec;DUEL.spec=true;player.flying=true;player.invuln=9999;player.hp=20;player.fx={};if(typeof renderEffects==='function')renderEffects();
+  inv.fill(null);ARMOR.fill(null);invChanged();if(typeof renderHotbar==='function')renderHotbar();stopActions();
+  if(how==='join'||(how===undefined&&!was)){const a=Math.random()*Math.PI*2,x=Math.cos(a)*27,z=Math.sin(a)*27;player.pos=[x,AR.G+16,z+0.5];player.yaw=Math.atan2(-x,z);player.pitch=-0.42;player.vel=[0,0,0];}
+  else if(how==='died'){player.pos=[clamp(player.pos[0],-27,27),Math.max(player.pos[1]+4,AR.G+6),clamp(player.pos[2],-27,27)];player.vel=[0,0,0];}
+  document.body.classList.add('duel-spec');renderStats();}
+function dmSpecOff(){DUEL.spec=false;player.flying=false;player.invuln=0;document.body.classList.remove('duel-spec');}
+// ---- the arena goes back to how it was made (between rounds)
 function duelReset(){
-  // the arena goes back to how it was made
   world.edits.clear();world.tiles.clear();for(const c of world.chunks.values()){freeMesh(c.solid);freeMesh(c.water);}world.chunks.clear();
   items.length=0;projs.length=0;if(typeof mprojs!=='undefined')mprojs.length=0;mobs.length=0;particles.length=0;if(typeof MP!=='undefined')MP.pending=[];
-  resetPlayer();player.pos=DUEL.spawn.slice();player.yaw=DUEL.yaw;DUEL.phase='wait';DUEL.goT=0;if(DUEL.ui)DUEL.ui.res.style.display='none';
+  if(DUEL.ui)DUEL.ui.res.style.display='none';
 }
-function duelNewMatch(){DUEL.me=0;DUEL.opp=0;DUEL.round=0;}
-// one round is over
-function duelEnd(won){
-  if(DUEL.phase!=='fight'&&DUEL.phase!=='fall')return;if(won)DUEL.me++;else DUEL.opp++;
-  player.hp=20;player.invuln=9999;player.fx={};if(typeof renderEffects==='function')renderEffects();renderStats();
-  if(won){sfx.levelUp&&sfx.levelUp();}else sfx.hurt&&sfx.hurt();
-  const over=DUEL.me>=DUEL_WIN||DUEL.opp>=DUEL_WIN||DUEL.round>=DUEL_MAX;
-  if(!over){DUEL.phase='inter';DUEL.interT=2.5;DUEL.readyMe=false;DUEL.readyOpp=false;DUEL.sentReady=false;
-    DUEL.banner=`第${DUEL.round}試合：${won?'勝ち！':'負け…'}（${DUEL.me} − ${DUEL.opp}）`;return;}
-  // the match is decided
-  DUEL.phase='end';const wonAll=DUEL.me>DUEL.opp;
-  const u=duelUI();u.res.style.display='block';
-  u.res.innerHTML=`<div style="font-size:13px;color:#9ab">3本勝負</div><h2 style="color:${wonAll?'#ffd23a':'#9ab'}">${wonAll?'勝利！':'敗北…'}</h2><div class="sc">${myName()} <b>${DUEL.me}</b> − <b>${DUEL.opp}</b> ${(DUEL.oppName||'相手').replace(/</g,'&lt;')}</div>`+
+function duelNewMatch(){DUEL.me=0;DUEL.opp=0;}
+// ================================================================ the host
+function dmPresent(){const ids=[myNetId()];if(typeof MP!=='undefined'&&MP.active)for(const r of MP.remotes.values())if(r.ready&&(r.d|0)===0&&performance.now()-r.last<5000)ids.push(r.id);return ids;}
+function dmName(id){if(id===myNetId())return myName();const r=typeof MP!=='undefined'&&MP.remotes.get(id);if(r&&r.name)return r.name;const e=DM.sc[id];return e&&e[2]||'プレイヤー';}
+function dmScore(id){if(!DM.sc[id])DM.sc[id]=[0,0,dmName(id)];else DM.sc[id][2]=dmName(id);return DM.sc[id];}
+function dmIsDown(id){if(DM.downs.has(id))return true;if(id===myNetId())return DUEL.dead&&DUEL.rkey===DM.mi+':'+DM.r;
+  const r=MP.remotes.get(id);return!!(r&&r.dd&&r.rd===DM.r);}
+function dmNoteDown(id,by){if(DM.downs.has(id)||DM.ph!==2||!DM.ro.includes(id))return;DM.downs.add(id);if(by&&by!==id&&DM.ro.includes(by))dmScore(by)[1]++;}
+function dmStartRound(){
+  const D=DM;let ro=dmPresent();if(DUEL.mode==='duel')ro=ro.slice(0,2);
+  else for(let i=ro.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ro[i],ro[j]]=[ro[j],ro[i]];}   // a different place round the circle each round
+  // a 1v1 with a different opponent is a new best of three
+  if(DUEL.mode==='duel'){const pair=ro.slice().sort().join('|');if(D.pair&&D.pair!==pair){D.sc={};D.r0=0;D.mi++;}D.pair=pair;}
+  D.r++;if(!D.r0)D.r0=D.r;D.ph=1;D.tl=DM_COUNT;D.ro=ro;D.al=ro.slice();D.w='';D.downs=new Set();D.waitT=0;D.ft=0;for(const id of ro)dmScore(id);}
+function dmEndRound(w){const D=DM;D.w=w||'';if(w)dmScore(w)[0]++;D.ph=3;D.tl=DUEL.mode==='duel'?3.5:5;}
+function dmMatchOver(){if(DUEL.mode!=='duel')return false;for(const id of DM.ro){const e=DM.sc[id];if(e&&e[0]>=DUEL_WIN)return true;}return DM.r-DM.r0+1>=DUEL_MAX;}
+function dmBestHp(ids){let best='',bh=-1,tie=false;for(const id of ids){const h=id===myNetId()?player.hp:((MP.remotes.get(id)||{}).hp|0);if(h>bh){bh=h;best=id;tie=false;}else if(h===bh)tie=true;}return tie?'':best;}
+function dmHostTick(dt){
+  const D=DM,ids=dmPresent();
+  if(D.ph===0){D.ro=DUEL.mode==='duel'?ids.slice(0,2):ids;D.al=D.ro.slice();const n=D.ro.length;if(n>=2){D.waitT+=dt;if(D.waitT>2)dmStartRound();}else D.waitT=0;}
+  else if(D.ph===1){D.tl-=dt;if(D.tl<=0){D.ph=2;D.tl=DM_ROUND_MAX;D.ft=0;}}
+  else if(D.ph===2){D.tl-=dt;D.ft+=dt;
+    D.al=D.ro.filter(id=>ids.includes(id)&&!dmIsDown(id));
+    if(D.al.length<=1&&D.ft>0.3)dmEndRound(D.al[0]||'');else if(D.tl<=0)dmEndRound(dmBestHp(D.al));}
+  else if(D.ph===3){D.tl-=dt;if(D.tl<=0){if(dmMatchOver()){D.ph=4;D.tl=0;DUEL.played=true;}else if((DUEL.mode==='duel'?Math.min(2,ids.length):ids.length)>=2)dmStartRound();else{D.ph=0;D.waitT=0;D.ro=[];D.al=[];}}}
+  // 4: the 1v1 is decided; the host's もう一度 starts the next one
+}
+function dmMS(){const D=DM;return{m:DUEL.mode==='ffa'?'f':'d',ph:D.ph,r:D.r,r0:D.r0,tl:Math.max(0,Math.round(D.tl*10)),am:(world&&world.arenaMap)|0,ro:D.ro,al:D.al,w:D.w,mi:D.mi,
+  sc:Object.keys(D.sc).map(id=>[id,D.sc[id][0],D.sc[id][1],D.sc[id][2]||''])};}
+function dmRematch(){if(!DUEL.host)return;duelNewMatch();Object.assign(DM,{sc:{},r0:0,ph:0,waitT:9,ro:[],al:[],w:'',pair:''});DM.mi++;dmStartRound();}
+// the host's state for everyone (with its position), and each player's own part (health, round, down, watching)
+function mpStateExtra(){if(!DUEL.on)return null;const o={hp:Math.max(0,Math.ceil(player.hp)),rd:DUEL.round,dd:DUEL.dead?1:0,sp:DUEL.spec?1:(DUEL.phase==='fight'?0:2)};
+  if(DUEL.dead&&DUEL.deadBy)o.kb=DUEL.deadBy;if(DUEL.host)o.ms=dmMS();return o;}
+// ================================================================ everyone: follow the host
+function dmHostMS(){if(DUEL.host)return dmMS();let best=null;if(typeof MP!=='undefined')for(const r of MP.remotes.values())if(r.ms&&(!best||r.ms.mi>best.mi||(r.ms.mi===best.mi&&r.ms.r>=best.r)))best=r.ms;return best;}
+function dmApply(ms){
+  DUEL.ms=ms;DUEL.mode=ms.m==='f'?'ffa':'duel';
+  // the map: everyone stands in the host's
+  if(world&&world.arena&&typeof AR_MAPS!=='undefined'&&AR_MAPS[ms.am]&&(world.arenaMap|0)!==ms.am){world.arenaMap=ms.am;duelReset();}
+  const me=myNetId(),inRo=ms.ro.includes(me),alive=ms.al.includes(me);
+  // a new 1v1 (もう一度): the result goes
+  if(ms.mi!==DUEL.mi){DUEL.mi=ms.mi;DUEL.endShown=-1;if(DUEL.ui)DUEL.ui.res.style.display='none';if(state==='overlay'&&OVL.id==='duel-none'){state='play';OVL.id=null;requestLock();}}
+  // a new round: the arena is set back, the ones in it go up to their start points with new gear, the rest watch
+  const key=ms.mi+':'+ms.r;
+  if((ms.ph===1||ms.ph===2)&&key!==DUEL.rkey){DUEL.rkey=key;DUEL.round=ms.r;DUEL.dead=false;DUEL.deadBy='';DUEL.lastHitBy='';duelReset();
+    if(inRo){const s=dmSpawn(ms.ro.indexOf(me),ms.ro.length,ms.r);DUEL.spawn=s.pos;DUEL.yaw=s.yaw;dmSpecOff();resetPlayer();player.pos=s.pos.slice();player.yaw=s.yaw;player.pitch=-0.35;
+      duelLoadout();DUEL.phase=ms.ph===1?'count':'fall';sfx.click&&sfx.click();if(state==='overlay'&&OVL.id==='duel-none'){state='play';OVL.id=null;requestLock();}}
+    else{dmSpecOn();DUEL.phase='spec';}}
+  if(ms.ph===0){const entering=DUEL.phase!=='wait';if(entering){DUEL.phase='wait';DUEL.dead=false;}
+    const i=ms.ro.indexOf(me);
+    if(i<0&&ms.ro.length){if(!DUEL.spec)dmSpecOn('join');}   // a third one in a 1v1 room watches
+    else{const n=Math.max(2,ms.ro.length),s=i<0?dmSpawn(DUEL.host?0:1,2,0):dmSpawn(i,n,0),moved=!DUEL.spawn||DUEL.spawn[0]!==s.pos[0]||DUEL.spawn[2]!==s.pos[2];
+      if(entering||DUEL.spec||moved){if(DUEL.spec)dmSpecOff();DUEL.spawn=s.pos;DUEL.yaw=s.yaw;if(entering||!player.pos||Math.abs(player.pos[1]-s.pos[1])>3||moved){resetPlayer();player.pos=s.pos.slice();player.yaw=s.yaw;player.pitch=-0.35;}}}}
+  else if(ms.ph===1){DUEL.t=ms.tl/10;}
+  else if(ms.ph===2){if(DUEL.phase==='count')DUEL.phase='fall';
+    if(inRo&&!alive&&!DUEL.spec){DUEL.dead=true;dmSpecOn('died');DUEL.phase='spec';}}
+  else if(ms.ph===3){if(DUEL.phase!=='inter'){const was=DUEL.phase;DUEL.phase='inter';player.invuln=9999;
+      const wn=ms.w?(ms.w===me?'あなた':dmNameMS(ms,ms.w)):'';DUEL.banner=ms.w?(ms.w===me?'あなたの勝ち！':wn+' の勝ち'):'引き分け';
+      if(ms.w===me){sfx.levelUp&&sfx.levelUp();}else if(was==='fight'||was==='fall')sfx.hurt&&sfx.hurt();
+      if(DUEL.mode==='duel'){const s=dmScoresMS(ms);DUEL.me=s.me;DUEL.opp=s.opp;DUEL.banner=`第${ms.r-ms.r0+1}試合：${ms.w===me?'勝ち！':ms.w?'負け…':'引き分け'}（${DUEL.me} − ${DUEL.opp}）`;}}}
+  else if(ms.ph===4){if(DUEL.endShown!==ms.mi){DUEL.endShown=ms.mi;DUEL.phase='end';dmShowEnd(ms);}}
+  if(DUEL.mode==='duel'){const s=dmScoresMS(ms);DUEL.me=s.me;DUEL.opp=s.opp;DUEL.oppName=s.oppName||DUEL.oppName;}
+}
+function dmNameMS(ms,id){if(id===myNetId())return myName();const r=MP.remotes.get(id);if(r&&r.name)return r.name;const e=ms.sc.find(v=>v[0]===id);return e&&e[3]||'プレイヤー';}
+function dmScoresMS(ms){const me=myNetId(),inRo=ms.ro.includes(me);let a=null,b=null;
+  if(inRo){a=me;b=ms.ro.find(id=>id!==me);}else{a=ms.ro[0];b=ms.ro[1];}
+  const w=id=>{const e=ms.sc.find(v=>v[0]===id);return e?e[1]:0;};return{me:w(a),opp:w(b),oppName:b?dmNameMS(ms,b):'',aName:a?dmNameMS(ms,a):'',watch:!inRo};}
+// the 1v1 is decided
+function dmShowEnd(ms){
+  const s=dmScoresMS(ms),u=duelUI();u.res.style.display='block';const esc=t=>String(t).replace(/</g,'&lt;');
+  const head=s.watch?`<h2 style="color:#ffd23a">${esc(s.me>s.opp?s.aName:s.oppName)} の勝利</h2>`:`<h2 style="color:${s.me>s.opp?'#ffd23a':'#9ab'}">${s.me>s.opp?'勝利！':'敗北…'}</h2>`;
+  u.res.innerHTML=`<div style="font-size:13px;color:#9ab">3本勝負</div>${head}<div class="sc">${esc(s.watch?s.aName:myName())} <b>${s.me}</b> − <b>${s.opp}</b> ${esc(s.oppName||'相手')}</div>`+
     (DUEL.host?'<button id="duel-again">もう一度（3本勝負）</button>':'<div style="color:#9ab;font-size:13px;margin-bottom:8px">ホストが「もう一度」を押すと次の勝負が始まります</div>')+'<button id="duel-quit">やめる</button>';
-  if(DUEL.host)u.res.querySelector('#duel-again').onclick=()=>{duelNewMatch();duelSend({k:'go',r:1,nm:1});duelReset();duelStartCount(1);};
+  if(DUEL.host)u.res.querySelector('#duel-again').onclick=()=>{u.res.style.display='none';dmRematch();};
   u.res.querySelector('#duel-quit').onclick=()=>{u.res.style.display='none';if(state==='overlay'){state='play';OVL.id=null;}quitToTitle();};
-  // show the result as a panel (not the pause menu): the mouse is set free for the buttons
+  if(!s.watch&&s.me>s.opp)sfx.levelUp&&sfx.levelUp();
   if(state==='play'){stopActions();state='overlay';OVL.id='duel-none';OVL.onClose=null;}
   if(isLocked())document.exitPointerLock();
 }
+// ---- messages: a hit on you, someone going down
 function duelRecv(m){
   if(!DUEL.on||!m||typeof m.k!=='string')return;
-  if(typeof m.n==='string')DUEL.oppName=cleanName(m.n);
-  if(m.k==='go'&&(DUEL.phase==='wait'||DUEL.phase==='inter'||DUEL.phase==='end')){if(m.nm)duelNewMatch();if(DUEL.phase!=='wait')duelReset();duelStartCount(m.r|0);}
-  else if(m.k==='hit'&&DUEL.phase==='fight'&&!player.dead){const d=clamp(+m.d||0,0,40),src=Array.isArray(m.s)&&m.s.length===3&&m.s.every(Number.isFinite)?m.s:null;
-    if(hurt(d,'pvp',src)){if(m.h)message('頭に命中！',900);if(m.c)message('クリティカルをうけた！',900);}duelSendHp(true);}
-  else if(m.k==='hp'){DUEL.oppHp=clamp(+m.v||0,0,40);}
-  else if(m.k==='dead'&&(DUEL.phase==='fight'||DUEL.phase==='fall')){DUEL.oppHp=0;duelEnd(true);}
-  else if(m.k==='ready')DUEL.readyOpp=true;
+  const from=typeof m.f==='string'?m.f.slice(0,64):'';
+  if(m.k==='hit'){if(m.to&&m.to!==myNetId())return;if(DUEL.phase!=='fight'||player.dead||DUEL.spec)return;
+    const d=clamp(+m.d||0,0,40),src=Array.isArray(m.s)&&m.s.length===3&&m.s.every(Number.isFinite)?m.s:null;
+    if(from){DUEL.lastHitBy=from;DUEL.lastHitT=performance.now();}
+    if(hurt(d,'pvp',src)){if(m.h)message('頭に命中！',900);if(m.c)message('クリティカルをうけた！',900);}}
+  else if(m.k==='dead'){
+    if(DUEL.host&&(m.r|0)===DM.r)dmNoteDown(from,typeof m.by==='string'?m.by:'');
+    const r=MP.remotes.get(from);if(r&&typeof hitBurst==='function')hitBurst(r.pos[0],r.pos[1]+1,r.pos[2],r.hitDx||0,r.hitDz||0,'red',18,{sp:0.6,up:1.2});
+    const vn=typeof m.n==='string'?cleanName(m.n):dmNameMS(DUEL.ms||{sc:[]},from),kn=m.by?(m.by===myNetId()?'あなた':dmNameMS(DUEL.ms||{sc:[]},m.by)):'';
+    if(DUEL.mode==='ffa')addChat('',kn?`${kn} が ${vn} を倒した`:`${vn} が倒れた`,true);
+    if(m.by===myNetId()){combatPop({pos:r?r.pos:player.pos,hh:1.8},'撃破！','#ffd23a');sfx.levelUp&&sfx.levelUp();}}
 }
-function duelSendHp(now){DUEL.hpSendT-=now?99:0;const v=Math.max(0,Math.ceil(player.hp));if(v!==DUEL.lastHp||now){DUEL.lastHp=v;duelSend({k:'hp',v});}}
-// hitting the other player
-function duelOpp(){if(typeof MP==='undefined'||!MP.active)return null;for(const r of MP.remotes.values())if((r.d|0)===curDim)return r;return null;}
-function pvpOn(){return DUEL.on&&DUEL.phase==='fight';}
+// ---- hitting the others: everyone still up in the round who is not watching and not falling in
+function duelOpp(){const t=dmTargets();return t[0]||null;}
+function pvpOn(){return DUEL.on&&DUEL.phase==='fight'&&!DUEL.spec&&!DUEL.dead;}
+function dmTargets(){const out=[];if(typeof MP==='undefined'||!MP.active||!DUEL.on)return out;const ms=DUEL.ms;
+  for(const r of MP.remotes.values()){if(!r.ready||(r.d|0)!==curDim||r.sp)continue;if(ms&&ms.al.length&&!ms.al.includes(r.id))continue;out.push(r);}return out;}
 if(typeof pickTarget==='function'){const _pt=pickTarget;pickTarget=function(o,d){const res=_pt.apply(this,arguments);
-  if(!pvpOn())return res;const r=duelOpp();if(!r)return res;const reach=heldReach?heldReach():3.5;
-  const t=rayBox(o,d,r.pos[0]-0.32,r.pos[1],r.pos[2]-0.32,r.pos[0]+0.32,r.pos[1]+(r.sneak?1.5:1.85),r.pos[2]+0.32,reach);
-  if(t>=0&&(!res||t<res.t))return{ent:{isRemote:true,id:r.id,pos:r.pos,hw:0.32,hh:1.85,deathT:0,hp:DUEL.oppHp,fx:{},def:{name:DUEL.oppName||'相手',kind:'player'},type:'player'},t};
-  return res;};}
+  if(!pvpOn())return res;const reach=heldReach?heldReach():3.5;let best=res;
+  for(const r of dmTargets()){const t=rayBox(o,d,r.pos[0]-0.32,r.pos[1],r.pos[2]-0.32,r.pos[0]+0.32,r.pos[1]+(r.sneak?1.5:1.85),r.pos[2]+0.32,reach);
+    if(t>=0&&(!best||t<best.t))best={ent:{isRemote:true,id:r.id,pos:r.pos,hw:0.32,hh:1.85,deathT:0,hp:r.hp||20,fx:{},def:{name:r.name||'相手',kind:'player'},type:'player'},t};}
+  return best;};}
 if(typeof attack==='function'){const _atk2=attack;attack=function(m){
   if(!m||!m.isRemote)return _atk2.apply(this,arguments);
   if(atkCD>0||!pvpOn())return;const k=kindOf(heldId());atkCD=k==='spear'?0.5:k==='mace'?0.6:0.35;startSwing();sfx.swing();
   const t=toolOf(heldId()),f=[0,0,0];dirVectors(player.yaw,0,f,[0,0,0],[0,0,0]);const b=meleeBonus(m,t?t.dmg:1);
   const dmg=Math.max(0,b.dmg+3*fxLvl('strength')-4*fxLvl('weakness'));
-  duelSend({k:'hit',d:Math.round(dmg*10)/10,c:b.crit?1:0,s:player.pos.map(v=>Math.round(v*100)/100)});
+  duelSend({k:'hit',to:m.id,d:Math.round(dmg*10)/10,c:b.crit?1:0,s:player.pos.map(v=>Math.round(v*100)/100)});
   if(t)damageTool();player.exh+=0.1;sfx.hit&&sfx.hit(B.WOOL_W,m.pos);if(typeof POPS!=='undefined')POPS.push({x:m.pos[0],y:m.pos[1]+2.1,z:m.pos[2],v:Math.round(dmg*10)/10,t:0,crit:b.crit});};}
 function pvpProjCheck(q,np){
-  if(!pvpOn()||!(q.kind==='arrow'||q.kind==='trident'||(q.kind==='thrown'&&!q.bobber)))return false;const r=duelOpp();if(!r||q.hit.has('pvp'))return false;
-  const p=r.pos,hh=r.sneak?1.5:1.85;if(!(np[0]>p[0]-0.4&&np[0]<p[0]+0.4&&np[2]>p[2]-0.4&&np[2]<p[2]+0.4&&np[1]>p[1]-0.1&&np[1]<p[1]+hh+0.1))return false;
-  q.hit.add('pvp');const head=np[1]>p[1]+hh*0.8,thrown=q.kind==='thrown',d=thrown?(q.kind2==='snow'||q.kind2==='egg'?0.5:0):q.dmg*(head?1.75:1);
-  if(thrown&&typeof thrownHit==='function'&&q.kind2!=='snow'&&q.kind2!=='egg')thrownHit(q,np,null);
-  duelSend({k:'hit',d:Math.round(d*10)/10,h:head&&!thrown?1:0,s:[np[0]-q.vel[0]*0.05,np[1],np[2]-q.vel[2]*0.05].map(v=>Math.round(v*100)/100)});
-  if(head&&!thrown&&typeof POPS!=='undefined')POPS.push({x:p[0],y:p[1]+2.3,z:p[2],t:0,text:'ヘッドショット！',col:'#ff6a5a'});
-  sfx.arrowHit?sfx.arrowHit(np):0;return true;
-}
-// you go down: in a duel that is the end of the round, not a death screen
-if(typeof die==='function'){const _die2=die;die=function(cause){if(DUEL.on){player.hp=0;if(DUEL.phase==='fight'||DUEL.phase==='fall'){duelSend({k:'dead'});duelEnd(false);}else{player.hp=20;}return;}return _die2.apply(this,arguments);};}
+  if(!pvpOn()||!(q.kind==='arrow'||q.kind==='trident'||(q.kind==='thrown'&&!q.bobber)))return false;
+  for(const r of dmTargets()){if(q.hit.has('pvp:'+r.id))continue;
+    const p=r.pos,hh=r.sneak?1.5:1.85;if(!(np[0]>p[0]-0.4&&np[0]<p[0]+0.4&&np[2]>p[2]-0.4&&np[2]<p[2]+0.4&&np[1]>p[1]-0.1&&np[1]<p[1]+hh+0.1))continue;
+    q.hit.add('pvp:'+r.id);DUEL.lastProjHit=r;const head=np[1]>p[1]+hh*0.8,thrown=q.kind==='thrown',d=thrown?(q.kind2==='snow'||q.kind2==='egg'?0.5:0):q.dmg*(head?1.75:1);
+    if(thrown&&typeof thrownHit==='function'&&q.kind2!=='snow'&&q.kind2!=='egg')thrownHit(q,np,null);
+    duelSend({k:'hit',to:r.id,d:Math.round(d*10)/10,h:head&&!thrown?1:0,s:[np[0]-q.vel[0]*0.05,np[1],np[2]-q.vel[2]*0.05].map(v=>Math.round(v*100)/100)});
+    if(head&&!thrown&&typeof POPS!=='undefined')POPS.push({x:p[0],y:p[1]+2.3,z:p[2],t:0,text:'ヘッドショット！',col:'#ff6a5a'});
+    sfx.arrowHit?sfx.arrowHit(np):0;return true;}
+  return false;}
+// you go down: no death screen — you watch until the next round
+if(typeof die==='function'){const _die2=die;die=function(cause){
+  if(DUEL.on){player.hp=20;if((DUEL.phase==='fight'||DUEL.phase==='fall')&&!DUEL.dead){
+      DUEL.dead=true;const by=performance.now()-DUEL.lastHitT<12000?DUEL.lastHitBy:'';DUEL.deadBy=by;duelSend({k:'dead',r:DUEL.round,by});
+      if(DUEL.host)dmNoteDown(myNetId(),by);hitBurst&&hitBurst(player.pos[0],player.pos[1]+1,player.pos[2],0,0,'red',14,{sp:0.6,up:1.2});
+      sfx.hurt&&sfx.hurt();dmSpecOn('died');DUEL.phase='spec';message(DUEL.mode==='ffa'?'倒されました。次の試合まで観戦します':'倒されました',1800);}
+    return;}
+  return _die2.apply(this,arguments);};}
 if(typeof updatePlayer==='function'){const _up=updatePlayer;updatePlayer=function(dt){
-  if(DUEL.on&&(DUEL.phase==='wait'||DUEL.phase==='count')){player.pos=DUEL.spawn.slice();player.vel=[0,0,0];player.fall=0;player.onGround=false;return;}
+  if(DUEL.on&&!DUEL.spec&&(DUEL.phase==='wait'||DUEL.phase==='count')&&DUEL.spawn){player.pos=DUEL.spawn.slice();player.vel=[0,0,0];player.fall=0;player.onGround=false;return;}
+  if(DUEL.on&&DUEL.spec){player.flying=true;player.invuln=9999;}
   if(DUEL.on&&DUEL.phase==='end'){player.vel[0]*=0.8;player.vel[2]*=0.8;}
   const r=_up.apply(this,arguments);if(DUEL.on)player.fall=0;return r;};}
+// watching: no breaking either (placing needs something in your hands, and you have nothing)
+if(typeof miningTick==='function'){const _mt=miningTick;miningTick=function(dt){if(DUEL.on&&(DUEL.spec||DUEL.phase==='count'||DUEL.phase==='wait')){mining.active=false;return;}return _mt.apply(this,arguments);};}
 if(typeof saveGame==='function'){const _sg=saveGame;saveGame=function(){if(DUEL.on)return;return _sg.apply(this,arguments);};}
 if(typeof quitToTitle==='function'){const _qt=quitToTitle;quitToTitle=function(){const was=DUEL.on;DUEL.quitting=true;let r;try{r=_qt.apply(this,arguments);}finally{DUEL.quitting=false;}if(was)duelExit();return r;};}
-// leaving the room in the middle of a 1v1 (the pause menu's "マルチプレイを終了", or the host going away) ends the 1v1:
+// leaving the room in the middle (the pause menu's "マルチプレイを終了", or the host going away) ends it:
 // the arena is not a world you can stay in on your own
 if(typeof mpLeave==='function'){const _ml=mpLeave;mpLeave=function(){const inDuel=DUEL.on&&!DUEL.quitting;const r=_ml.apply(this,arguments);
-  if(inDuel){if(state==='paused'||state==='overlay'){quitToTitle();}else duelPanel('1v1を終了しました','ルームとの接続が切れました。',[['タイトルへ戻る',()=>quitToTitle()]]);}return r;};}
-// the other player left (or stopped answering): say so, and let the host wait for someone new
-if(typeof removeRemote==='function'){const _rr=removeRemote;removeRemote=function(id){const had=MP.remotes&&MP.remotes.has(id);const r=_rr.apply(this,arguments);
-  if(had&&DUEL.on&&!DUEL.quitting&&MP.active&&MP.remotes.size===0&&DUEL.phase!=='wait'){
-    const nm=(DUEL.oppName||'相手').replace(/</g,'&lt;');
-    duelPanel('相手が退出しました',nm+' がルームを出ました。',DUEL.host?[['新しい相手を待つ',()=>duelWaitAgain()],['タイトルへ戻る',()=>quitToTitle()]]:[['タイトルへ戻る',()=>quitToTitle()]]);}
-  return r;};}
+  if(inDuel){if(state==='paused'||state==='overlay'){quitToTitle();}else duelPanel(DUEL.mode==='ffa'?'個人戦を終了しました':'1v1を終了しました','ルームとの接続が切れました。',[['タイトルへ戻る',()=>quitToTitle()]]);}return r;};}
 function duelPanel(title,sub,btns){
   const u=duelUI();u.root.style.display='block';u.res.style.display='block';
   u.res.innerHTML=`<h2 style="color:#ffd23a">${title}</h2><div style="color:#cdd;font-size:14px;margin-bottom:10px">${sub}</div>`+btns.map((b,i)=>`<button data-i="${i}">${b[0]}</button>`).join('');
@@ -11794,53 +11876,146 @@ function duelPanel(title,sub,btns){
   if(state==='play'){stopActions();state='overlay';OVL.id='duel-none';OVL.onClose=null;}
   if(isLocked())document.exitPointerLock();
 }
-function duelWaitAgain(){ // the host keeps the room open and waits for the next opponent
-  duelNewMatch();DUEL.phase='wait';DUEL.oppName='';DUEL.oppHp=20;DUEL.readyMe=DUEL.readyOpp=DUEL.sentReady=false;DUEL.banner='';
-  duelReset();resetPlayer();player.pos=DUEL.spawn.slice();player.yaw=DUEL.yaw;player.pitch=-0.35;player.invuln=0;renderStats();
+// ================================================================ random gear: a fighting style each round
+// Every round each player draws a style (sword, axe, spear, bow, crossbow, trident, mace, ninja…). The main weapon is
+// always one you can really fight with (at least a stone sword's 5), and its grade is drawn too: common 62%, rare 24%,
+// epic 11%, legendary 3% (the boss weapons). With a strong weapon comes less armour. Blocks and food every time.
+const DK_TIERS=[['c',62],['r',24],['e',11],['l',3]],DK_TNAME={c:'',r:'レア',e:'エピック',l:'伝説'},DK_TCOL={c:'#cdd',r:'#6ab8ff',e:'#c87bff',l:'#ffd23a'};
+const DK_MAIN={
+  sword:{c:['STONE_SWORD','COPPER_SWORD','IRON_SWORD','IRON_SWORD'],r:['DIAMOND_SWORD','FANG_SWORD'],e:['NETHERITE_SWORD'],l:['STORM_SWORD','FROST_BLADE']},
+  axe:{c:['IRON_AXE','COPPER_AXE','GOLD_AXE'],r:['DIAMOND_AXE'],e:['NETHERITE_AXE'],l:['COLOSSUS_HAMMER']},
+  spear:{c:['IRON_SPEAR'],r:['DIAMOND_SPEAR'],e:['NETHERITE_SPEAR'],l:['STORM_SWORD']},
+  mace:{c:['MACE'],r:['MACE'],e:['MACE','NETHERITE_SWORD'],l:['COLOSSUS_HAMMER']}};
+// styles: [name, weight, main kind, best grade for the main (a ranged style keeps a plain melee), its own gear, extras]
+const DK_STYLES=[
+  ['剣士',6,'sword','l',[['SHIELD',1]],2],
+  ['斧使い',5,'axe','l',[['SHIELD',1]],2],
+  ['槍使い',4,'spear','l',[['SNOWBALL',12]],2],
+  ['弓使い',5,'sword','c',[['BOW',1],['ARROW',24]],2],
+  ['クロスボウ使い',3,'axe','c',[['CROSSBOW',1],['ARROW',16]],2],
+  ['トライデント使い',3,'sword','c',[['TRIDENT',1]],2],
+  ['メイス使い',2,'mace','l',[['WIND_CHARGE',4]],1],
+  ['忍び',3,'sword','r',[['SHADOW_PEARL',3],['COBWEB',4]],1]];
+const DK_EXTRA=[['SHADOW_PEARL',2,4],['WIND_CHARGE',3,3],['COBWEB',3,3],['WATER_BUCKET',1,3],['FISHING_ROD',1,3],['SNOWBALL',12,3],['TNT',2,2,'FLINT_STEEL',1],['LAVA_BUCKET',1,1],['SHIELD',1,3],['BOW',1,3,'ARROW',12],['GOLDEN_APPLE',1,2]];
+const DK_HEAL=[['BREAD',6,4],['COOKED_BEEF',4,4],['PORK_COOKED',4,3],['APPLE',6,2],['GOLDEN_APPLE',2,2]];
+const DK_BLOCK=[['COBBLE',24,5],['PLANKS',24,5],['STONEBRICK',20,3],['SANDSTONE',24,3],['WOOL_W',24,3]];
+const DK_ARMOR={c:['LEATHER','CHAIN','COPPER','GOLD','IRON'],r:['IRON','DIAMOND'],e:['DIAMOND'],l:['NETHERITE']},DK_PART=['HELMET','CHEST','LEGS','BOOTS'];
+function idOf(k){return I[k]!==undefined?I[k]:B[k];}
+function kitPick(list,wi){const L=list.filter(e=>idOf(e[0])!==undefined);let s=0;for(const e of L)s+=e[wi]||1;let r=Math.random()*s;for(const e of L){r-=e[wi]||1;if(r<=0)return e;}return L[0];}
+function dkTier(cap){const order='crel';let r=Math.random()*100,t='c';for(const[k,w]of DK_TIERS){r-=w;if(r<=0){t=k;break;}}return order.indexOf(t)>order.indexOf(cap)?cap:t;}
+function dkWeighted(list,wi){let t=0;for(const e of list)t+=e[wi];let r=Math.random()*t;for(const e of list){r-=e[wi];if(r<=0)return e;}return list[0];}
+function dkOne(a){const L=a.filter(k=>idOf(k)!==undefined);return L[Math.floor(Math.random()*L.length)];}
+function duelLoadout(){
+  inv.fill(null);ARMOR.fill(null);sel=0;const got=[];
+  const give=(k,n)=>{const id=idOf(k);if(id===undefined)return;const it=ITEMS[id];got.push(id);
+    if(it&&it.armor&&!ARMOR[it.armor.part]){ARMOR[it.armor.part]={id,n:1,d:0};return;}if(it&&it.shield&&!ARMOR[4]){ARMOR[4]={id,n:1,d:0};return;}
+    const i=inv.findIndex(s=>!s);if(i>=0)inv[i]={id,n:Math.min(n,maxStack(id)),d:0};};
+  const st=dkWeighted(DK_STYLES,1),tier=dkTier(st[3]),main=dkOne(DK_MAIN[st[2]][tier])||dkOne(DK_MAIN.sword.c);
+  give(main,1);for(const[k,n]of st[4])give(k,n);
+  const b=kitPick(DK_BLOCK,2);give(b[0],b[1]);const h=kitPick(DK_HEAL,2);give(h[0],h[1]);
+  const ex=[];for(let k=0;k<st[5];k++){let e,t=0;do{e=kitPick(DK_EXTRA,2);t++;}while((ex.includes(e)||st[4].some(g=>g[0]===e[0]))&&t<12);ex.push(e);give(e[0],e[1]);if(e[3])give(e[3],e[4]);}
+  // armour: fewer pieces with a strong weapon
+  const pieces=tier==='l'?0:tier==='e'?1:1+(Math.random()<0.45?1:0),parts=DK_PART.slice().sort(()=>Math.random()-0.5);
+  for(let k=0;k<pieces;k++){const at=dkTier('l');give(dkOne(DK_ARMOR[at])+'_'+parts[k],1);}
+  invChanged();if(typeof renderHotbar==='function')renderHotbar();
+  const names=[...new Set(got)].map(id=>itemName(id));addChat('',`配られた装備（${st[0]}）: `+names.join('、'),true);
+  if(tier!=='c'){const u=duelUI(),el=u.loot;el.innerHTML=`<span style="color:${DK_TCOL[tier]}">${DK_TNAME[tier]}武器</span>　${itemName(idOf(main))}`;el.style.display='block';el.style.borderColor=DK_TCOL[tier];
+    clearTimeout(el._t);el._t=setTimeout(()=>{el.style.display='none';},3200);if(tier==='l'||tier==='e')sfx.levelUp&&sfx.levelUp();}
 }
-// per frame
+// ================================================================ the screen
+function duelUI(){
+  if(DUEL.ui)return DUEL.ui;
+  const st=document.createElement('style');st.textContent=`body.duel-hidehp #stats{visibility:hidden}body.duel-spec #hotbar,body.duel-spec #stats{visibility:hidden}
+   #duel-root{position:fixed;inset:0;pointer-events:none;z-index:6;font-family:inherit;color:#fff;text-shadow:2px 2px 0 #000}
+   #duel-count{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);font-size:min(18vw,120px);font-weight:bold;letter-spacing:.05em}
+   #duel-msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:20px;background:rgba(0,0,0,.45);padding:6px 14px;border-radius:6px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+   #duel-loot{position:absolute;left:50%;top:calc(22% + 78px);transform:translateX(-50%);font-size:17px;background:rgba(10,12,20,.72);padding:6px 16px;border-radius:6px;border:2px solid #6ab8ff;white-space:nowrap;display:none}
+   #duel-vs{position:absolute;right:12px;top:34px;display:flex;gap:8px;align-items:center;font-size:13px;color:#fff;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.55)}#duel-vs span{max-width:7em;overflow:hidden;text-overflow:ellipsis}
+   #duel-board{position:absolute;right:10px;top:34px;min-width:190px;max-width:52vw;background:rgba(0,0,0,.4);border-radius:6px;padding:6px 8px;font-size:12px;text-shadow:0 1px 2px #000;display:none}
+   #duel-board .h{color:#ffe6a8;margin-bottom:3px;display:flex;justify-content:space-between;gap:10px}#duel-board .row{display:flex;gap:6px;align-items:center;line-height:1.5}
+   #duel-board .row .n{flex:1;min-width:5.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#duel-board .row.me .n{color:#ffd23a}#duel-board .row.out{opacity:.45}#duel-board .row.watch .n{color:#9ab}
+   #duel-board .ico{width:13px;height:13px;vertical-align:-2px}
+   body.duel-on #hint{display:none}body.touch #duel-board{max-width:44vw;font-size:11px}
+   .np .hpb{height:4px;margin:2px auto 0;width:46px;background:#300;border:1px solid rgba(0,0,0,.6);border-radius:2px;overflow:hidden}.np .hpb div{height:100%;background:#e33}
+   #duel-res{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(16,20,26,.92);border:3px solid #556;border-radius:8px;padding:20px 28px;text-align:center;pointer-events:auto;min-width:260px}
+   #duel-res h2{font-size:42px;margin:0 0 6px}#duel-res .sc{font-size:18px;margin-bottom:14px}#duel-res button{margin:4px;min-width:120px}`;
+  document.head.appendChild(st);
+  const root=document.createElement('div');root.id='duel-root';root.innerHTML='<div id="duel-msg"></div><div id="duel-count"></div><div id="duel-loot"></div><div id="duel-vs" style="display:none"></div><div id="duel-board"></div><div id="duel-res" style="display:none"></div>';
+  document.body.appendChild(root);
+  DUEL.ui={root,msg:root.querySelector('#duel-msg'),count:root.querySelector('#duel-count'),vs:root.querySelector('#duel-vs'),res:root.querySelector('#duel-res'),board:root.querySelector('#duel-board'),loot:root.querySelector('#duel-loot')};return DUEL.ui;
+}
+// names over heads: a small health bar in a round; none over someone watching
+if(typeof updateNameplates==='function'){const _un=updateNameplates;updateNameplates=function(){const r0=_un.apply(this,arguments);
+  if(typeof MP!=='undefined'&&MP.active)for(const r of MP.remotes.values()){if(!r.el)continue;
+    if(DUEL.on&&r.sp===1){r.el.style.display='none';continue;}
+    let b=r.el._hpb;const show=DUEL.on&&(DUEL.phase==='fight'||DUEL.phase==='spec'||DUEL.phase==='inter')&&r.sp!==1&&!!(DUEL.ms&&DUEL.ms.al.includes(r.id));
+    if(show&&!b){b=r.el._hpb=document.createElement('div');b.className='hpb';b.innerHTML='<div></div>';r.el.appendChild(b);}
+    if(b){b.style.display=show?'':'none';if(show)b.firstChild.style.width=Math.round(clamp((r.hp||0)/20,0,1)*100)+'%';}}
+  return r0;};}
+const dmEsc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function dmFmtT(s){s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+// ================================================================ per frame
 XMOD_TICK.push(dt=>{
   if(!DUEL.on||!world||state==='title'||state==='loading')return;
   const u=duelUI();u.root.style.display='block';document.body.classList.add('duel-on');
-  const opp=duelOpp();if(opp&&!DUEL.oppName)DUEL.oppName=opp.name||'';
-  document.body.classList.toggle('duel-hidehp',DUEL.phase!=='fight'&&DUEL.phase!=='end'&&DUEL.phase!=='inter');
-  let msg='';
-  if(DUEL.phase==='wait'){
-    msg=opp?'相手がそろいました。まもなく開始…':`相手を待っています（ルームコード ${MP.code}）`;u.count.textContent='';
-    if(DUEL.host&&opp){DUEL.goT+=dt;if(DUEL.goT>2){DUEL.goT=0;duelNewMatch();duelSend({k:'go',r:1,nm:1});duelStartCount(1);}}else DUEL.goT=0;}
-  else if(DUEL.phase==='inter'){
-    // the round is over: once you stand on the ground (and the other player too), everyone goes back up for the next round
-    DUEL.interT-=dt;msg=DUEL.banner+(DUEL.interT>0?'':player.onGround?'　次の試合を準備中…':'　地面に降りてください');
-    if(DUEL.interT<=0&&player.onGround&&!DUEL.sentReady){DUEL.sentReady=true;if(DUEL.host)DUEL.readyMe=true;else duelSend({k:'ready'});}
-    if(DUEL.host&&DUEL.readyMe&&DUEL.readyOpp&&opp){const r=DUEL.round+1;duelSend({k:'go',r});duelReset();duelStartCount(r);}}
-  else if(DUEL.phase==='count'){DUEL.t-=dt;const n=Math.ceil(DUEL.t);u.count.textContent=n>0?String(n):'';msg=`3本勝負　第${DUEL.round}試合（${DUEL.me} − ${DUEL.opp}）`;
-    if(n!==DUEL.lastN){DUEL.lastN=n;if(n>0)sfx.click&&sfx.click();}
-    if(DUEL.t<=0){DUEL.phase='fall';u.count.textContent='スタート！';setTimeout(()=>{if(u.count.textContent==='スタート！')u.count.textContent='';},900);sfx.levelUp&&sfx.levelUp();}}
-  else if(DUEL.phase==='fall'){msg='';if(player.onGround||player.inWater){DUEL.phase='fight';DUEL.landed=true;duelSendHp(true);renderStats();}}
-  else if(DUEL.phase==='fight'){DUEL.hpSendT-=dt;if(DUEL.hpSendT<=0){DUEL.hpSendT=0.25;duelSendHp(false);}if(!opp)msg='相手との接続を待っています…';}
+  if(DUEL.host)dmHostTick(dt);
+  const ms=dmHostMS();if(ms)dmApply(ms);
+  const me=myNetId(),ffa=DUEL.mode==='ffa';
+  document.body.classList.toggle('duel-hidehp',!DUEL.spec&&DUEL.phase!=='fight'&&DUEL.phase!=='end'&&DUEL.phase!=='inter');
+  let msg='';const code=MP.code?`（ルームコード ${MP.code}）`:'';
+  if(!ms){msg=DUEL.host?'準備中…':'ホストの情報を待っています…';u.count.textContent='';}
+  else if(DUEL.phase==='wait'){const n=dmPresent().length;u.count.textContent='';
+    msg=ffa?(n>=2?'まもなく開始…':`参加者を待っています${code}`):(n>=2?'相手がそろいました。まもなく開始…':`相手を待っています${code}`);}
+  else if(DUEL.phase==='count'){const n=Math.ceil(ms.ph===1?ms.tl/10:0);u.count.textContent=n>0?String(n):'';
+    msg=ffa?`個人戦　第${ms.r-ms.r0+1}試合（${ms.ro.length}人）`:`3本勝負　第${ms.r-ms.r0+1}試合（${DUEL.me} − ${DUEL.opp}）`;
+    if(n!==DUEL.lastN){DUEL.lastN=n;if(n>0)sfx.click&&sfx.click();}}
+  else if(DUEL.phase==='fall'){if(DUEL.lastN!==0){DUEL.lastN=0;u.count.textContent='スタート！';sfx.levelUp&&sfx.levelUp();setTimeout(()=>{if(u.count.textContent==='スタート！')u.count.textContent='';},900);}
+    if(player.onGround||player.inWater){DUEL.phase='fight';renderStats();}}
+  else if(DUEL.phase==='fight'){if(!dmTargets().length&&ms.ph===2)msg=ffa?'':'相手との接続を待っています…';}
+  else if(DUEL.phase==='spec'){u.count.textContent='';msg=ms.ph===0?'':DUEL.dead?(ffa?'倒されました　次の試合まで観戦中':'倒されました'):(ffa?'観戦中　次の試合から参加します':'観戦中');}
+  else if(DUEL.phase==='inter'){u.count.textContent='';msg=DUEL.banner;}
+  if(DUEL.phase!=='count'&&DUEL.phase!=='fall'&&u.count.textContent&&u.count.textContent!=='スタート！')u.count.textContent='';
   if(u.msg._t!==msg){u.msg._t=msg;u.msg.textContent=msg;u.msg.style.display=msg?'block':'none';}
-  // only a small round score at the top (no health bars), once you are on the ground
-  const show=DUEL.phase==='fight'||DUEL.phase==='end'||DUEL.phase==='inter';u.vs.style.display=show?'flex':'none';
-  if(show){const key=DUEL.oppName+'/'+DUEL.me+'/'+DUEL.opp;
-    if(u.vs._k!==key){u.vs._k=key;const esc=t=>String(t).replace(/</g,'&lt;');u.vs.innerHTML=`<span>${esc(myName())}</span><span style="color:#ffd23a;font-weight:bold">${DUEL.me} − ${DUEL.opp}</span><span>${esc(DUEL.oppName||'相手')}</span>`;}}
+  // 1v1: a small score at the top; 個人戦: the board (wins, take-downs, who is still up, time left)
+  const showVs=!ffa&&!!ms&&(DUEL.phase==='fight'||DUEL.phase==='end'||DUEL.phase==='inter'||(DUEL.phase==='spec'&&ms.ph>0));u.vs.style.display=showVs?'flex':'none';
+  if(showVs){const s=dmScoresMS(ms),key=s.aName+'/'+s.oppName+'/'+s.me+'/'+s.opp;
+    if(u.vs._k!==key){u.vs._k=key;u.vs.innerHTML=`<span>${dmEsc(s.watch?s.aName:myName())}</span><span style="color:#ffd23a;font-weight:bold">${s.me} − ${s.opp}</span><span>${dmEsc(s.oppName||'相手')}</span>`;}}
+  // the board and the score sit just under the status lines at the top right (mode, room), whatever the screen
+  {const S=document.getElementById('status'),now=performance.now();if(S&&(!u._sT||now-u._sT>500)){u._sT=now;const r=S.getBoundingClientRect(),y=Math.round((r.height?r.bottom:28)+6)+'px';if(u.board.style.top!==y){u.board.style.top=y;u.vs.style.top=y;}}}
+  const showB=ffa&&!!ms;u.board.style.display=showB?'block':'none';
+  if(showB){const rows=ms.sc.filter(e=>e[0]===me||ms.ro.includes(e[0])||(MP.remotes&&MP.remotes.has(e[0]))).sort((a,b)=>b[1]-a[1]||b[2]-a[2]);
+    for(const id of dmPresent())if(!rows.some(e=>e[0]===id))rows.push([id,0,0,dmName(id)]);
+    const tl=ms.ph===2?dmFmtT(ms.tl/10):'',key=JSON.stringify([rows,ms.al,ms.ph,tl,ms.r]);
+    if(u.board._k!==key){u.board._k=key;
+      u.board.innerHTML=`<div class="h"><span>個人戦　第${Math.max(1,ms.r-ms.r0+1)}試合</span><span>${tl?ico('clock')+' '+tl:''}</span></div>`+rows.map(e=>{const inR=ms.ro.includes(e[0]),up=ms.al.includes(e[0]);
+        const cls=(e[0]===me?' me':'')+(ms.ph>=2&&inR&&!up?' out':'')+(!inR&&ms.ph>0?' watch':'');
+        return`<div class="row${cls}"><span class="n">${dmEsc(e[0]===me?myName():(e[3]||dmNameMS(ms,e[0])))}${!inR&&ms.ph>0?'（観戦）':''}</span><span>${ico('crown')}${e[1]}</span><span>${ico('target')}${e[2]}</span></div>`;}).join('');}}
 });
-// ---------------------------------------------------------------- the 1v1 button, under "ルームを作る"
+// ================================================================ the buttons, under "ルームを作る"
+async function duelOpenRoom(dmode,btn){
+  initAudio();settings.name=cleanName($('mp-name').value);saveSettings();
+  const ffa=dmode==='ffa';$('mp-status').textContent=(ffa?'個人戦':'1v1')+'ルームを準備中…';btn.disabled=true;
+  curWorldId=null;newWorld((Math.random()*2147483647)|0);world.arena=true;duelSetup(true,dmode);
+  const net=mpNet();wireNet(net);let code=Online.genCode();
+  try{code=await mpHostRetry(net,code,myName(),{maxP:ffa?8:2});}catch(e){$('mp-status').textContent=(e&&e.message)||'接続できませんでした';btn.disabled=false;try{net.leave();}catch(_){ }duelExit();return;}
+  btn.disabled=false;MP.active=true;MP.isHost=true;MP.code=code;
+  beginLoading((ffa?'個人戦':'1v1')+'ルーム '+code+' を開きました。アリーナを準備中…');
+  addChat('',(ffa?'個人戦':'1v1')+'ルームコード: '+code+'（参加する人に伝えてください）',true);
+}
 (function(){
   const host=document.getElementById('mp-host');if(!host)return;
   const b=document.createElement('button');b.id='mp-duel';b.style.cssText='width:100%;margin-top:8px';b.textContent='1v1モード';
-  const note=document.createElement('p');note.className='note';note.style.textAlign='left';note.textContent='円形のアリーナで1対1の対戦。武器・ブロック・回復アイテムはランダムに配られます。相手は下の「ルームに参加」からルームコードを入れて参加します。';
+  const note=document.createElement('p');note.className='note';note.style.textAlign='left';note.textContent='円形のアリーナで1対1の3本勝負。武器・ブロック・回復アイテムは試合ごとにランダム（レア武器も出ます）。相手は下の「ルームに参加」からルームコードを入れて参加します。ほかの人は観戦できます。';
   host.parentNode.insertBefore(note,host.nextSibling);host.parentNode.insertBefore(b,note);
-  b.onclick=async()=>{
-    initAudio();settings.name=cleanName($('mp-name').value);saveSettings();
-    $('mp-status').textContent='1v1ルームを準備中…';b.disabled=true;
-    curWorldId=null;newWorld((Math.random()*2147483647)|0);world.arena=true;duelSetup(true);
-    const net=mpNet();wireNet(net);let code=Online.genCode();
-    try{code=await mpHostRetry(net,code,myName(),{maxP:2});}catch(e){$('mp-status').textContent=(e&&e.message)||'接続できませんでした';b.disabled=false;try{net.leave();}catch(_){ }duelExit();return;}
-    b.disabled=false;MP.active=true;MP.isHost=true;MP.code=code;
-    beginLoading('1v1ルーム '+code+' を開きました。アリーナを準備中…');
-    addChat('','1v1ルームコード: '+code+'（相手に伝えてください）',true);
-  };
+  b.onclick=()=>duelOpenRoom('duel',b);
+  // タイマン個人戦: anyone can drop in
+  const f=document.createElement('button');f.id='mp-ffa';f.style.cssText='width:100%;margin-top:8px';f.textContent='タイマン個人戦（飛び入りOK）';
+  const fn=document.createElement('p');fn.className='note';fn.style.textAlign='left';fn.textContent='何人でも入れる個人戦。全員が円の上に均等に並んで降り、最後まで残った人の勝ち。試合中に入った人は観戦して、次の試合から参加します。';
+  note.after(f);f.after(fn);f.onclick=()=>duelOpenRoom('ffa',f);
 })();
+
+// a phone shows the crosshair while a bow or trident is drawn (that is where the shot goes: 74_weapons.js charge.center)
+XMOD_TICK.push(()=>{const on=!!(charge.on&&charge.center);if(document.body.classList.contains('aimc')!==on)document.body.classList.toggle('aimc',on);});
 
 // ================================================================ 1v1: the castle around the arena, drawn as one detailed mesh (not blocks)
 // Round towers on battered bases with corbelled parapets and slate spires, a curtain wall with a covered wall-walk,
@@ -16456,7 +16631,7 @@ if(typeof attack==='function'){const _a=attack;attack=function(m){const cd=atkCD
     if(o){const t=toolOf(heldId());remoteHitFx(o,o.pos[0]-player.pos[0],o.pos[2]-player.pos[2],t?t.dmg:1);}}
   return r;};}
 if(typeof pvpProjCheck==='function'){const _pc=pvpProjCheck;pvpProjCheck=function(q,np){const r=_pc.apply(this,arguments);
-  if(r&&q.dmg>0&&q.kind!=='thrown'){const o=duelOpp();if(o)remoteHitFx(o,q.vel[0],q.vel[2],q.dmg);}return r;};}
+  if(r&&q.dmg>0&&q.kind!=='thrown'){const o=DUEL.lastProjHit||duelOpp();if(o)remoteHitFx(o,q.vel[0],q.vel[2],q.dmg);}return r;};}
 // the other player goes down in a 1v1: a last burst where they stood
 if(typeof duelEnd==='function'){const _de=duelEnd;duelEnd=function(won){const ph=DUEL.phase;const r=_de.apply(this,arguments);
   if(won&&(ph==='fight'||ph==='fall')){const o=duelOpp();if(o)hitBurst(o.pos[0],o.pos[1]+1,o.pos[2],o.hitDx||0,o.hitDz||0,'red',18,{sp:0.6,up:1.2});}
@@ -16762,17 +16937,14 @@ function arenaApply(){if(!world||!world.arena)return;const M=arenaMapOf(world);d
 {const _nm=duelNewMatch;duelNewMatch=function(){const r=_nm.apply(this,arguments);
   if(DUEL.host&&DUEL.played&&world&&world.arena&&(settings.duelMap==null||settings.duelMap==='random'))world.arenaMap=arenaPick(world.arenaMap|0);
   DUEL.played=false;return r;};}
-{const _de=duelEnd;duelEnd=function(won){const r=_de.apply(this,arguments);if(DUEL.phase==='end')DUEL.played=true;return r;};}
-{const _sd=duelSend;duelSend=function(m){if(m&&m.k==='go'&&world&&world.arena)m=Object.assign({am:world.arenaMap|0},m);return _sd.call(this,m);};}
-{const _rv=duelRecv;duelRecv=function(m){
-  if(m&&m.k==='go'&&DUEL.on&&!DUEL.host&&Number.isInteger(m.am)&&AR_MAPS[m.am]&&world&&world.arena&&(world.arenaMap|0)!==m.am){world.arenaMap=m.am;if(DUEL.phase==='wait')duelReset();}
-  return _rv.apply(this,arguments);};}
+// (the map travels in the host's match state now: 89i_duel.js dmApply)
 // per frame: falling off the sky garden, embers over the volcano, light snow, the map's name before a round
 XMOD_TICK.push(dt=>{
   if(!world||!world.arena||state==='title'||state==='loading')return;
   const M=arenaMapOf(world),p=player;
   if(DUEL.on&&M.voidY!==undefined&&p.pos[1]<M.voidY){
-    if(DUEL.phase==='fight'){if(!p.dead&&p.hp>0)die('void');}
+    if(DUEL.spec){p.pos[1]=M.voidY+0.5;p.vel[1]=Math.max(0,p.vel[1]);}
+    else if(DUEL.phase==='fight'){if(!p.dead&&p.hp>0)die('void');}
     else if(DUEL.phase!=='wait'&&DUEL.phase!=='count'&&DUEL.spawn){p.pos=[DUEL.spawn[0],AR.G+5,DUEL.spawn[2]];p.vel=[0,0,0];p.fall=0;}}
   if(M.snow&&typeof weather!=='undefined'&&weather.rain>0.55)weather.rain=0.55;
   if(M.embers&&curDim===0&&Math.random()<dt*16&&particles.length<760){const a=Math.random()*6.283,d=2+Math.random()*20,tile=T.HB_ember;
@@ -16788,9 +16960,9 @@ XMOD_TICK.push(dt=>{
   {const st=document.createElement('style');st.textContent='#mp-duel-map button{white-space:nowrap}@media (max-width:560px){#mp-duel-map button{white-space:normal;font-size:11px;line-height:1.25;padding-left:3px;padding-right:3px}}';document.head.appendChild(st);}
   const row=document.createElement('div');row.id='mp-duel-map';row.style.cssText='margin:8px 0 2px;text-align:left';
   const opts=[['random','ランダム','dice']].concat(AR_MAPS.map((M,i)=>[String(i),M.name,M.icon]));
-  row.innerHTML='<div style="font-size:12px;color:#9ab;margin-bottom:4px">1v1のマップ（ルームを作る人が選びます）</div><div class="seg" style="flex-wrap:wrap;gap:6px">'+
+  row.innerHTML='<div style="font-size:12px;color:#9ab;margin-bottom:4px">対戦のマップ（1v1・個人戦。ルームを作る人が選びます）</div><div class="seg" style="flex-wrap:wrap;gap:6px">'+
     opts.map(([v,n,ic])=>`<button class="small" data-v="${v}" style="flex:1 0 30%">${ico(ic)} ${n}</button>`).join('')+'</div>';
-  b.parentNode.insertBefore(row,b.nextSibling);
+  {const fb=document.getElementById('mp-ffa'),after=fb&&fb.nextElementSibling&&fb.nextElementSibling.classList.contains('note')?fb.nextElementSibling:fb;if(after)after.after(row);else b.parentNode.insertBefore(row,b.nextSibling);}
   const sync=()=>{const cur=settings.duelMap==null?'random':String(settings.duelMap);for(const e of row.querySelectorAll('button'))e.classList.toggle('on',e.dataset.v===cur);};sync();
   for(const e of row.querySelectorAll('button'))e.onclick=()=>{settings.duelMap=e.dataset.v==='random'?'random':+e.dataset.v;saveSettings();sync();};
 })();
@@ -16810,7 +16982,7 @@ function mpxSeedOr(d){if(MPX.seed!=null){const s=MPX.seed;MPX.seed=null;return s
 
 // ---- what the world is
 function mpxWorldName(){if(!world)return'';
-  if(world.arena)return'1v1 '+(typeof arenaMapOf==='function'?arenaMapOf(world).name:'アリーナ');
+  if(world.arena)return(typeof DUEL!=='undefined'&&DUEL.mode==='ffa'?'個人戦 ':'1v1 ')+(typeof arenaMapOf==='function'?arenaMapOf(world).name:'アリーナ');
   if(typeof ST!=='undefined'&&ST.on&&world.story){const S=stStoryOf(ST.sid);return S.title+' 第'+ST.ch+'章';}
   if(typeof PK!=='undefined'&&PK.on&&PK.M)return'アスレ '+PK.M.name;
   if(typeof ATH!=='undefined'&&ATH.on)return'アスレ 150レベル';
@@ -16818,7 +16990,7 @@ function mpxWorldName(){if(!world)return'';
 function mpxSpec(){const w=(typeof worlds!=='undefined'&&worlds[0])||world;if(!w)return null;
   const s={k:'w',seed:w.seed|0,md:mode,mods:mpxModSnap()};
   if(w.wtype){s.wt=w.wtype;s.wo=w.wopt||null;}
-  if(w.arena){s.k='ar';s.am=w.arenaMap|0;}
+  if(w.arena){s.k='ar';s.am=w.arenaMap|0;s.dm=typeof DUEL!=='undefined'&&DUEL.mode==='ffa'?'ffa':'duel';}
   else if(typeof ST!=='undefined'&&ST.on&&w.story){s.k='st';s.st={s:ST.sid,c:ST.ch};}
   else if(typeof PK!=='undefined'&&PK.on&&w.pk){const S=PK.st||{};s.k='pk';s.pk={id:PK.id,k:S.k|0,s:S.s|0,sd:Number.isFinite(S.seed)?S.seed:null};}
   else if(typeof ATH!=='undefined'&&ATH.on){s.k='ath';s.lv=ATH.lv|0;}
@@ -16852,7 +17024,7 @@ function mpxEnter(m){const s=m&&m.ws&&typeof m.ws==='object'?m.ws:null;if(!s)ret
     const sp=Array.isArray(m.spawn)&&m.spawn.length===3&&m.spawn.every(v=>Number.isFinite(+v))?m.spawn.map(Number):null;
     const near=txt=>{if(sp){player.pos=[sp[0]+1.4,sp[1]+0.5,sp[2]+1.4];player.vel=[0,0,0];player.fall=0;}beginLoading(txt);};
     if(s.k==='ar'){newWorld(s.seed|0);mode='survival';resetPlayer();world.arena=true;world.arenaMap=typeof AR_MAPS!=='undefined'?clamp(s.am|0,0,AR_MAPS.length-1):0;curWorldId=null;
-      if(typeof duelSetup==='function')duelSetup(false);beginLoading('1v1のアリーナを読み込み中…');return true;}
+      if(typeof duelSetup==='function')duelSetup(false,s.dm==='ffa'?'ffa':'duel');beginLoading('アリーナを読み込み中…');return true;}
     if(s.k==='st'&&s.st&&typeof STORIES!=='undefined'&&STORIES[s.st.s]){const S=STORIES[s.st.s];stEnter(clamp(s.st.c|0,1,S.chs.length),false,s.st.s);near('ホストの物語に入ります…');return true;}
     if(s.k==='ath'&&typeof athStart==='function'){athStart();near('ホストのアスレに入ります…');return true;}
     if(s.k==='pk'&&s.pk&&typeof PK!=='undefined'&&PK.by[s.pk.id]){const q=s.pk;MPX.seed=Number.isFinite(q.sd)?q.sd:null;
@@ -16952,7 +17124,7 @@ $('mp-host').onclick=()=>{settings.name=cleanName($('mp-name').value);saveSettin
 // The list is kept in this browser and, for viewers who may write the page's data store, in their own private path
 // there (data/users/<id>/friends): open the same link on another device and the friends are still there.
 const FR_KEY='aro_friends';
-const FRN={d:null,ns:null,ref:null,dbOn:false,dbBusy:false,dbAgain:false,dbLast:'',peers:new Map(),pubT:0,pubKey:'',pubAt:0,want:null,ok:new Map(),hostT:0,hosting:false,
+const FRN={d:null,ns:null,ref:null,dbOn:false,dbBusy:false,dbAgain:false,dbLast:'',peers:new Map(),pubT:0,pubKey:'',pubAt:0,want:null,ok:new Map(),hostT:-1e9,hosting:false,
   thumb:'',thumbT:0,noImg:false,screen:false,from:'title',rT:0,status:''};
 const frCode=v=>{const s=String(v==null?'':v).normalize('NFKC').replace(/\D/g,'');return/^\d{6}$/.test(s)?s:'';};
 function frD(){if(FRN.d)return FRN.d;let d=null;try{d=JSON.parse(localStorage.getItem(FR_KEY)||'null');}catch(e){}
@@ -17004,8 +17176,10 @@ function frClean(pr){if(!pr||pr.g!=='aro')return null;const c=frCode(pr.c);if(!c
 // a painted skin in someone's presence: remember its pixels (the hash must match them)
 function frSkinIn(pr){const h=typeof pr.cs==='string'&&/^s[a-z0-9]{4,14}$/.test(pr.cs)?pr.cs:'';if(h&&typeof pr.sd==='string'&&pr.sd.length<=6000&&typeof cskRemember==='function')cskRemember(h,pr.sd);return h;}
 function frPeer(c){let best=null;for(const p of FRN.peers.values())if(p&&p.c===c&&(!best||(p.s==='p'&&best.s!=='p')||(p.r&&!best.r)))best=p;return best;}
-async function frLobbyInit(){
-  const ns=await RoomNet.available();if(!ns||typeof ns.presence!=='function'||typeof ns.onPeers!=='function')return;FRN.ns=ns;
+async function frLobbyInit(){if(FRN.ns||FRN.starting)return;FRN.starting=true;
+  // claude.ai's shared room when there is one; anywhere else (the downloaded file, your own site) friends meet over PeerJS
+  let ns=null;try{ns=await RoomNet.available();}catch(e){}if(!ns){try{ns=await flpStart();}catch(e){ns=null;}if(ns)FRN.peerLobby=true;}
+  FRN.starting=false;if(FRN.ns||!ns||typeof ns.presence!=='function'||typeof ns.onPeers!=='function')return;FRN.ns=ns;
   try{ns.onPeers(ch=>{
     for(const p of ch.left||[])if(!p.sameTab)FRN.peers.delete(p.peer);
     for(const p of ch.peers||[]){if(p.sameTab)continue;const q=frClean(p.presence);if(q)FRN.peers.set(p.peer,q);else FRN.peers.delete(p.peer);}
@@ -17013,7 +17187,7 @@ async function frLobbyInit(){
   frPublish(true);frRenderSoon();}
 function frWorldInfo(){const w=(typeof worlds!=='undefined'&&worlds[0])||world,cm=mode==='creative'?'クリエイティブ':'サバイバル';
   if(MP.active&&!MP.isHost)return{n:MPX.hostWn||'フレンドのワールド',d:(MPX.hostHn?MPX.hostHn+' のワールドで遊んでいます':'フレンドのワールドで遊んでいます'),i:'users'};
-  if(w.arena)return{n:mpxWorldName(),d:typeof DUEL!=='undefined'&&DUEL.on&&DUEL.phase==='wait'?'対戦相手を待っています':'1v1で対戦中',i:'target'};
+  if(w.arena)return{n:mpxWorldName(),d:typeof DUEL!=='undefined'&&DUEL.mode==='ffa'?'個人戦（飛び入りOK）':DUEL.on&&DUEL.phase==='wait'?'対戦相手を待っています':'1v1で対戦中',i:'target'};
   if(typeof ST!=='undefined'&&ST.on&&w.story){const S=stStoryOf(ST.sid),C=ST.C;return{n:'ストーリー『'+S.title+'』',d:'第'+ST.ch+'章 '+(C?C.name:''),i:'book'};}
   if(typeof PK!=='undefined'&&PK.on&&PK.M)return{n:'アスレ '+PK.M.name,d:'アスレMOD',i:PK.M.icon||'flag'};
   if(typeof ATH!=='undefined'&&ATH.on)return{n:'アスレ 150レベル',d:'レベル '+(ATH.lv|0),i:'list'};
@@ -17021,8 +17195,8 @@ function frWorldInfo(){const w=(typeof worlds!=='undefined'&&worlds[0])||world,c
   return{n:cw?cw.name:'ワールド',d:cm+(T?' ・ '+T.name:'')+(curDim===1?' ・ ネザー':curDim===2?' ・ エンド':''),i:T?'globe':'cube'};}
 function frInWorld(){return!!(world&&state!=='title'&&state!=='loading'&&state!=='connecting');}
 function frJoinable(){if(!frInWorld())return false;
-  if(typeof DUEL!=='undefined'&&DUEL.on)return DUEL.phase==='wait'&&MP.active&&MP.isHost&&MP.remotes.size===0;   // a 1v1 waiting for its opponent
-  if(MP.active&&!MP.isHost)return MP.kind==='room';   // you can come into the same room as me
+  if(typeof DUEL!=='undefined'&&DUEL.on)return DUEL.mode==='ffa'?(!MP.active||MP.isHost):DUEL.phase==='wait'&&MP.active&&MP.isHost&&MP.remotes.size===0;   // 個人戦: anyone, any time; a 1v1 waiting for its opponent
+  if(MP.active&&!MP.isHost)return MP.kind==='room';   // you can come into the same room as me (a PeerJS guest can't pass anyone in)
   return!!frD().open;}
 function frMine(){const d=frD(),inW=frInWorld(),now=Date.now();
   for(const[c,t]of FRN.ok)if(now-t>15*60e3)FRN.ok.delete(c);
@@ -17038,15 +17212,18 @@ function frOnPeers(){const d=frD(),now=Date.now();let ch=false;
     const f=d.list.find(x=>x.c===p.c),asked=d.out.some(o=>o.c===p.c);
     // they approved my request, or we both asked each other: friends
     if(!f&&asked&&(p.ok.includes(d.code)||p.rq.includes(d.code))){d.list.push({c:p.c,n:p.n,k:p.k,at:now});d.out=d.out.filter(o=>o.c!==p.c);d.rm=d.rm.filter(r=>r.c!==p.c);
-      if(p.rq.includes(d.code))FRN.ok.set(p.c,now);ch=true;toast(p.n+' さんとフレンドになりました');try{sfx.join();}catch(e){}}
+      if(p.rq.includes(d.code))FRN.ok.set(p.c,now);ch=true;toast(p.n+' さんとフレンドになりました');frSetStatus('');try{sfx.join();}catch(e){}}
     else if(f&&(f.n!==p.n||f.k!==p.k)){f.n=p.n;f.k=p.k;ch=true;}
     // a friend wants to come into my world: open it for them
     if(f&&p.jw===d.code&&now-p.jt<30000)frHostFor(p);}
   if(ch){frSaveLocal();frDbSave();frPublish(true);}
   frBadge();frRenderSoon();frWantCheck();}
 // my world opens by itself for a friend who wants to come
+function frHostCheck(){if(!FRN.ns||MP.active||FRN.hosting)return;const d=frD(),now=Date.now();
+  for(const p of FRN.peers.values()){if(!p||p.c===d.code)continue;if(p.jw===d.code&&now-p.jt<30000&&d.list.some(x=>x.c===p.c)){frHostFor(p);return;}}}
+setInterval(()=>{try{frHostCheck();}catch(e){}},1000);
 function frHostFor(p){if(MP.active||FRN.hosting||!frJoinable()||performance.now()-FRN.hostT<12000)return;
-  FRN.hostT=performance.now();FRN.hosting=true;MP.kind='room';
+  FRN.hostT=performance.now();FRN.hosting=true;MP.kind=FRN.peerLobby?'peer':'room';
   startHosting(false).then(ok=>{FRN.hosting=false;if(ok){addChat('',p.n+' さんがあなたのワールドに来ます（ルーム '+MP.code+'）',true);frPublish(true);}}).catch(()=>{FRN.hosting=false;});}
 
 // ---- going into a friend's world, and out again (the pause menu)
@@ -17055,17 +17232,18 @@ function frSetStatus(t){FRN.status=t||'';const e=document.getElementById('fr-sta
 async function frJoin(c){const p=frPeer(c);
   if(!p){frSetStatus('オフラインです');return;}
   if(!p.r&&!p.j){frSetStatus(p.s==='p'?'いまは入れません（相手が「フレンドが自分のワールドに入れる」をオフにしているか、1v1の対戦中です）':'相手はタイトル画面にいます');return;}
-  if(p.r&&p.rk==='peer'){frSetStatus('相手は PeerJS でつないでいます。ルームコード '+p.r+' で参加してください');return;}
+  if(p.r&&p.rk==='peer'&&!FRN.peerLobby){frSetStatus('相手は PeerJS でつないでいます。ルームコード '+p.r+' で参加してください');return;}
+  if(p.r&&p.rk==='room'&&FRN.peerLobby){frSetStatus('相手は claude.ai の共有ルームでつないでいます。claude.ai で開いて参加してください');return;}
   if(MP.active&&MP.code===p.r){frSetStatus('もう同じワールドにいます');return;}
   if(state!=='title'){quitToTitle();await frSleep(150);openFriends();}
-  if(p.r){frGo(p.r,p.n);return;}
+  if(p.r){frGo(p.r,p.n,p.rk);return;}
   FRN.want={c,t:Date.now()};frPublish(true);frSetStatus('「'+p.n+'」さんのワールドを開いてもらっています…');}
 function frWantCheck(){const W=FRN.want;if(!W)return;const p=frPeer(W.c);
-  if(p&&p.r&&p.rk==='room'){FRN.want=null;frPublish(true);frGo(p.r,p.n);return;}
+  if(p&&p.r&&p.rk===(FRN.peerLobby?'peer':'room')){FRN.want=null;frPublish(true);frGo(p.r,p.n,p.rk);return;}
   if(Date.now()-W.t>16000){FRN.want=null;frPublish(true);frSetStatus('応答がありません。相手がワールドで遊んでいるか確かめて、もう一度ためしてください');}}
 setInterval(()=>{if(FRN.want)frWantCheck();},500);
-async function frGo(code,name){frSetStatus('「'+(name||'フレンド')+'」さんのワールドに入っています…');
-  try{settings.name=cleanName(myName());await mpxJoin(code,'room',{friend:true,text:'フレンドのワールドに入っています…'});frSetStatus('');}
+async function frGo(code,name,kind){frSetStatus('「'+(name||'フレンド')+'」さんのワールドに入っています…');
+  try{settings.name=cleanName(myName());await mpxJoin(code,kind==='peer'?'peer':'room',{friend:true,text:'フレンドのワールドに入っています…'});frSetStatus('');}
   catch(e){frSetStatus((e&&e.message)||'参加できませんでした');if(state==='connecting'||state==='loading'){state='title';showScreen('friends');}}}
 
 // ---- the picture of the world a friend is playing: 48×27, 8-bit colour (rgb 332), taken right after a frame
@@ -17108,7 +17286,7 @@ function frScreen(){let el=document.getElementById('friends');if(el)return el;
     <p class="note" id="fr-status"></p>
     <div id="fr-reqs"></div>
     <div class="fr-h">フレンド</div><div id="fr-list" class="fr-list"></div>
-    <div class="fr-h">このページを開いている人</div><div id="fr-near" class="fr-list"></div>
+    <div class="fr-h" id="fr-near-h">このページを開いている人</div><div id="fr-near" class="fr-list"></div>
     <div class="setrow2"><span>フレンドが自分のワールドに入れる<small style="display:block;color:#9ab;font-size:11px;line-height:1.35;margin-top:2px">オンにしておくと、ルームを作らなくてもフレンドが遊びに来られます</small></span><div class="seg"><button id="fr-open-on" class="small">オン</button><button id="fr-open-off" class="small">オフ</button></div></div>
     <p class="note" id="fr-note" style="text-align:left"></p>
     <div class="actions"><button id="fr-back">戻る</button></div></div>`;
@@ -17160,9 +17338,10 @@ function frRequest(c,n){const d=frD();d.ign=d.ign.filter(x=>x!==c);d.rm=d.rm.fil
   if(!d.out.some(o=>o.c===c))d.out.push({c,at:Date.now()});frSave();
   frSetStatus((p?'「'+p.n+'」さん':'コード '+c)+' に申請しました。相手が承認するとフレンドになります'+(p?'':'（相手がこのページを開いたときに届きます）'));}
 function openFriends(from){frD();frScreen();FRN.from=from||(state==='title'?'title':'pause');FRN.screen=true;frSetStatus(FRN.status);frRender();showScreen('friends');
-  if(!FRN.ns)RoomNet.available().then(ns=>{if(ns&&!FRN.ns)frLobbyInit();});}
+  if(!FRN.ns)frLobbyInit();}
 function frRenderSoon(){if(!FRN.screen)return;clearTimeout(FRN.rT);FRN.rT=setTimeout(frRender,200);}
 function frRender(){if(!document.getElementById('friends'))return;const d=frD();
+  {const h=document.getElementById('fr-near-h');if(h)h.textContent=FRN.peerLobby?'つながっている人（申請してくれた人など）':'このページを開いている人';}
   $('fr-mycode').textContent=d.code;
   $('fr-open-on').classList.toggle('on',!!d.open);$('fr-open-off').classList.toggle('on',!d.open);
   $('fr-note').textContent=!FRN.ns?'フレンドの状態は、claude.ai でこのページを開いているときに届きます（いまは見られません）。フレンドの一覧はこの端末に保存されています。'
@@ -17216,6 +17395,37 @@ function frBadge(){const b=document.getElementById('btn-friends');if(!b)return;c
 setTimeout(()=>{frD();frLobbyInit();frDbInit();},600);
 XMOD_TICK.push(()=>{if(FRN.ns)frPublish(false);});
 
+// ================================================================ friends over PeerJS (when claude.ai's shared room isn't there)
+// Each player is reachable at "aromancraft-fr-<friend code>". We open a direct link to every friend (and to anyone we
+// sent a request to), and others open one to us; over each link both sides send their presence — the same thing the
+// shared room carries (name, skin, where they play, requests, approvals, "let me in"). A friend is online while a link
+// to them is up. Links are tried again every few seconds.
+const FLP={peer:null,conns:new Map(),cb:null,me:null,tryT:new Map(),own:true};
+const flpId=c=>'aromancraft-fr-'+c;
+function flpStart(){if(typeof Peer!=='function')return Promise.resolve(null);
+  return new Promise(res=>{let done=false;const fin=v=>{if(!done){done=true;res(v);}};
+    const mk=id=>{let p;try{p=id?new Peer(id):new Peer();}catch(e){fin(null);return;}FLP.peer=p;
+      p.on('open',()=>{fin(FLP_NS);flpTick();});
+      p.on('connection',c=>flpWire(c));
+      p.on('error',e=>{const t=e&&e.type;
+        if(t==='unavailable-id'&&FLP.own){FLP.own=false;try{p.destroy();}catch(_){ }mk(null);return;}   // this code is open in another tab: reach out from here only
+        if(t==='peer-unavailable')return;   // a friend who isn't on
+        if(!done&&(t==='network'||t==='server-error'||t==='socket-error'||t==='browser-incompatible'||t==='ssl-unavailable'))fin(null);});
+      p.on('disconnected',()=>{setTimeout(()=>{try{if(FLP.peer===p&&!p.destroyed)p.reconnect();}catch(_){ }},2000);});};
+    mk(flpId(frD().code));setTimeout(()=>fin(null),15000);});}
+function flpWire(c){
+  c.on('open',()=>{const old=FLP.conns.get(c.peer);if(old&&old!==c&&old.open){try{c.close();}catch(_){ }return;}FLP.conns.set(c.peer,c);if(FLP.me)try{c.send({t:'pr',o:FLP.me});}catch(_){ }});
+  c.on('data',m=>{if(!m||m.t!=='pr'||!m.o||typeof m.o!=='object')return;if(!FLP.conns.has(c.peer))FLP.conns.set(c.peer,c);
+    if(FLP.cb)FLP.cb({peers:[{peer:c.peer,sameTab:false,presence:m.o}],left:[]});});
+  const gone=()=>{if(FLP.conns.get(c.peer)!==c)return;FLP.conns.delete(c.peer);if(FLP.cb)FLP.cb({peers:[],left:[{peer:c.peer}]});};
+  c.on('close',gone);c.on('error',gone);}
+const FLP_NS={presence(o){FLP.me=o;for(const c of FLP.conns.values())if(c.open)try{c.send({t:'pr',o});}catch(_){ }return Promise.resolve();},onPeers(cb){FLP.cb=cb;}};
+function flpTick(){if(!FLP.peer||FLP.peer.destroyed||FLP.peer.disconnected)return;const d=frD(),now=Date.now();
+  const want=new Set([...d.list.map(f=>f.c),...d.out.map(o=>o.c),...(FRN.want?[FRN.want.c]:[])]);want.delete(d.code);
+  for(const c of want){const id=flpId(c);if(FLP.conns.has(id))continue;if(now-(FLP.tryT.get(id)||0)<(FRN.screen?6000:15000))continue;FLP.tryT.set(id,now);
+    try{flpWire(FLP.peer.connect(id,{reliable:true}));}catch(_){ }}}
+setInterval(()=>{try{flpTick();}catch(_){ }},3000);
+
 // ================================================================ スキン — paint your own
 // A painted skin is three pictures: the front (16×32), the back (16×32) and the right side (8×32), each part on the same
 // grid as the model (head 8×8, body 8×12, arms and legs 4×12). Every face of the model gets its own atlas tile from them
@@ -17231,7 +17441,7 @@ MODHOOK.tex.push(()=>{for(let s=0;s<1+CSK_REMOTE;s++){const t={cu:true};for(cons
   Object.assign(t,{armS:t.armOR,legS:t.legOR,headS:t.headSR,bodyS:t.bodySR});CSK.slots.push(SKIN_TILES.push(t)-1);}});
 // where each part is painted (x, y, w, h) in the three pictures
 // skins made from pictures that were sent in (read with the importer below: Minecraft layout, thin arms, the hood on the second layer)
-const CSK_BUILTIN=[{n:'黒フード',d:'AgcpGxsbQ0NDJSUlenp6MDAwKCgoXFxcGRkZERERFxcXHx8fExMTAwMDCAgICgoKAAAAEhISUlJSDw8PCwsLAQEBa2trMTExcnJyc3NzHBwcampqVFRUR0dHODg4Dg4OIiIiHR0dFBQUFRUVBQUFDAwMBwcHDQ0NJycnGBgYAwAHAQcAAAIAAwAEAAUABgAHAAgACQcAAAMAAgAHAAMABQAEAAkACAcAAAoACwAKAQsACgALAAoHAAAMAAEADQEBAA0AAQAMBwAAAQIOAAEBDgABBwAACwUPAAsHAAcPAwACDwAQAREAEgETABQBEQAQAQ8AFAIPABUBEQAWAA8AFAIRABUCDwIRABQAEQAXABYAFwAMAhEAFAEMAxEADwAXABEAGAAMABICEQAPAQwDEQAPABYBGAESABYAEgARAA8BEQAMAhEADwAXABEAGQARAAUCEQAPBREADwARABoAGAAaAxEADwURAA8BEQAbBBEADwURAA8BEQAcABEADAIRAA8FEQAPAREAAgAMAxEADwURAA8BEQASAREADAERAA8CEQMTAA8FEQAPAxMDAAANARAAHQAeARAADQcAAB8AGgATARAAEwAaAB8HAAAKACAACQEQABEAIAAKBwABIQAUARAAFAEhBwAAIAAiABQBEAAUACIAIAcAABoAIgMQACIAGgcAABoAHwMQAB8AGgcAACMADgMQAA4AIwcAACMAJAMQACQAIwcAACUADQMQAA0AJQcAACYFEAAmBwAHEAcABwEHAAABAAkACAAJAAIAAwACAAEHAAAJAScBEAEnAAIHAAABAScACQACAScAAQcAAAoACwAnAQsAJwALAAoHAAAMAAEAJwEBACcAAQAMBwAAEwAKACcBCgAnAAoAEwcAABMADAATAQwAJwAMABMDAAAUAQ8AEAUnAA8AJwAQARQDDwAVBycAEAIPAAwBEQAPBycADwEMAxEADwcnABQBEQAMAhEADwcnAA8FEQAPBycADwURAA8HJwAPBREADwcnAA8FEQAPBycADwURAA8HJwAPBREADwcnAA8CEQMTAA8FJwAPAxMDAAANBhAHAAAfABoAEwEQABMAGgAfBwAACgAgAAkBEAAJACAACgcAASEAJAEQACQAIQALBwAAIAAiACQBEAAkACIAIAcAABoAEQANAhAAEQALBwAAGgAfAxAAHwAaBwAAIwAkAxAADgAjBwAAEQAkAxAAJAARBwAAJQQQABUAJQcAACYFEAAmBwAHEAMABwEAAgALAAIAAwACAAMAAgADAAEAAgADAAIAAwACAAMAAgABAAsAAQELAAEACwEKAAsACgELAAoACwEMAAEADAEBAAwBAQATAAoAEwEKABMACgALABMADAATAQwCDwEAAQ8AFAAPAwADDwMAABEADAERAwABEQAMABEDAAMRAwADEQMAAxEDAAMRAwADEQMAAxEDAAMRAwADEwMAAw0DAAMnAwAACgEnAAoDAAMhAwADIAMAABoBKAAaAwAAGgEgABoDAAAjASkAIwMAABEBJwARAwAAJwEQACcDAAMQAwADEAEABwEACAAJAAgACQAIAAkACwEJAAgACQAIAAkACAAJAAEACgALAAEBCwABAAsAAQAMAAsACgELAAoACwAKAQEADAEBAAwAAQAMAAsACgATAQoAEwAKABMCDwEMABMADAATAQADDwMAAw8DAAMRAwAADAIRAwACEQAMAwADEQMAAxEDAAMRAwADEQMAAxEDAAMRAwADEwMAAxADAAMnAwAACgEnAAoDAAMhAwADIAMAABoBKAAaAwADGgMAAyMDAAMRAwAAJwENACcDAAAmAQ0AJgMAABABDQAQAQAHAQATAAwAEwEMABMADAATAQEACgEMAAoBAQEMABMBDAATAQwAAQAKAwwACgABAhMBDAITAQEACgEMAAoBAQcMAAEACgMMAAoAAQEMAw8BDAEBAAoBDAAKAQEHDwABACkDDAApAAEHDwcBBw8='}];
+const CSK_BUILTIN=[{n:'黒フード',d:'BAEpGxsbDw8PExMTFxcXGBgYCgoKHx8fQ0NDJSUlenp6MDAwKCgoXFxcGRkZERERDQ0NAAAAAwMDCAgICwsLEhISR0dHUlJSAQEBDg4OHBwca2trIiIiBQUFMTExHR0dcnJyFBQUJycnc3NzFRUVampqVFRUDAwMBwcHODg4hQCFAQcCAwIDAwIDAo0AAQEBgQADAQEAA4EAAAOOAAEBBIEDCQQBAwMCAwMCAwONAAEBBYEAAQUBlQAHAQEEAwMEAQGAAgEDA4ACrQABAQSBAwEEAYUDrQAJAQEEAwMEAQEDA4EGAQMDrQABAQSBAwEEAYUGrQAHAQEEAwMEAQGFBq0AhQGFBqUAnwGRAIEBgQCAAQUHAQcHAQeHAQkHAQcHAQcBAQcBgQcnAQgHCAkICQgJCAkKCwwNDg8ODw4PDg8HDwEPDg8ICQgBAQcBBwcBB4cBOAcBBwcBBwEBEBARERAQAQEICQgJCAkICQgNCQsKDw4PDg8ODw4PAQ8QEAAAEBAIAQcBBwcBBwQEAYESEgEEBAcBBwcBBwEBEBAHBxAQAQGFAAUHBAcHBAeFABEBARAQDwgQEAEEBwQHBwQHAwODEhADAwcEBwcEBwQEBxAHBxAHBIQACQMDAQABAQABAwOFAA0HEAAAEAcAAwEDAQEDAYcTDwEDAQEDAQMDARABARABAwODAAEBAYAABAEAAAEBgwAPAwMBEAAAEAEDAgQCBAQCBIcGDwQCBAQCBAICBBAEBBAEAgKDAAEHB4MAAQcHgwABAgKDAAUCAgMCAwOLBgwDAwIDAgIDAgMDEAMClgAAA4EAAAOCAIURhQCFFAIGFQOBFQAGhQACBhQRgAKPAIURhQCFFAAGgRUCAxUGhQACBhQRgAKPAIURhQCAFAEHB4AUAAaBFQIDFRSFAAIGFBGAAo8AhRGFAIAUAQcHgBQHBhUDFRUDAxSFAAIGFBGAAosAghICEREWiRELFRUXAgIUFRUYGBERgxAEBhAGBhSABoMRARQGhwCBEAIZGgKDEQsCGhkRERgRFRUbBhSAFQMDGBERhRCDBgcYERgYEREGBocABgQQEAQEHBWDEQIdHASABgUDFR4bHgOAFQADgAaFEAEVA4EVABSABgMUBgMVhwCDHwAUgxELHR8HBhQGAx4VIAMXgBUDBhQGFIUQAhUVA4AVggYCFBUDhwCCHAEhFIMRAh0hHIAGCAMbICAXFxsXFYEGhRCDFYMGARUVhwAFGiIiGhohhREKFQcUBgYDHhUjFQuAFQMDFAYUhRCDFYMGARUVhwAFGhwcGhoZhREJGRoGFBQDFRogGoEVAAOABoUQgxWDBgEVFYcABSQFBSQkE4URARMkgAYDAxUVJYIVAwMGFAaFEIMVgwYBFRWHAAUVEBAVJB2FEQEdFYAGBQMVFSYVA4AVAAOABoUQgxWDBgEVFYcABBARERAnhhEBGCeBBgMVFQgDgRUDAwYUBoUQgxWDBgEVFYcAgREAKIcRACiABgwDFRUXFRUDFRUDBgYUhRCDFYMGARUVhwCNEQQGBhQUBoMVgAYCFAYGgxAABosCkAABERG6AIARugCAEbsAARER/wCwAAYEEBAEBBwPgwACDxwE/wDvAAIaGRGDAAIRGRqxAAIkExGDAAIREySVAIMVgwABFRWLAAEkHYQAAhEdFbEAAicSEYMAAhEYJ5UAgxWDAAEVFYwAARERgwACEREolQCDFYMAARUViAAFEREAABERgwABERG3AAEREYYAhRGFAAIRBgaAApwAgBGFAIURhQACERQGgAKcAIARhQCFEYUAAhEUBoACnAABERGGAIURhQACEQYGgAKjAIERAykRERKBEQASgREFGBEYEQYUgQYCFAYRnwCCEQICGhmBEAIZGgKCEQAYhQYAGJQAChUcBAQQEAQEHA8AghEQFRwEBBAQBAQcHREUBgYUFAOCFQIDFQafAIIRABSFHwkdEQYGFBQGAxUDghUABp8AghEBFCGDHAIhHRGABgMUBhUDgBUDAxUVBp8AgxEJIRoaIiIaGhUSEYIGhRUABpQAAREZgxoCGREAgxEJGRoaHBwaGhkREYIGhRUABpQAARETgyQCHREAgxEJEyQkBQUkJBMREYIGhRUABoQAhRWGAAEdJIIVAh0AAIMRCR0kFRAQFRUdERGCBoUVAAaUAAoREicQEhIQJxEAAIQRCCcQEREQJxIREYIGhRUABoQAhRWFAAoRESgoEhIoKBERAIQRACiBEQAogBGCBoUVAAaEAIUVhQAKEREAABISAAAREQCNEYsCjwA='}];
 const CSK_W={F:16,B:16,S:8,L:8,T:16},CSK_H={F:32,B:32,S:32,L:32,T:8};
 const CSK_PARTS={F:[['頭',4,0,8,8],['体',4,8,8,12],['右うで',0,8,4,12],['左うで',12,8,4,12],['右足',4,20,4,12],['左足',8,20,4,12]],
   B:[['頭',4,0,8,8],['体',4,8,8,12],['左うで',0,8,4,12],['右うで',12,8,4,12],['左足',4,20,4,12],['右足',8,20,4,12]],
@@ -17303,7 +17513,8 @@ function cskApplyOwn(){const e=settings.cskin?cskEntry(settings.cskin):null;
 function skinIdx(){if(typeof vipWearing==='function'&&vipWearing())return vipMine();if(settings.cskin&&CSK.own&&CSK.slots.length)return CSK.slots[0];return clamp(settings.skin|0,0,SKIN_TILES.length-1);}
 function cskWear(kind,v){if(kind==='v'){settings.vip=true;}else if(kind==='t'){settings.skin=clamp(v|0,0,5);settings.cskin='';settings.vip=false;}else{settings.cskin=v;settings.vip=false;}saveSettings();cskApplyOwn();cskUpdateIcon();if(typeof frPublish==='function')frPublish(true);}
 // what goes along with my position in multiplayer: always the hash, the pixels for a moment every 2.5 s
-function cskWire(){if(!CSK.ownHash||(typeof vipWearing==='function'&&vipWearing()))return{cs:'',sd:''};return{cs:CSK.ownHash,sd:performance.now()%2500<380?CSK.ownData:''};}
+function cskWire(){if(!CSK.ownHash||(typeof vipWearing==='function'&&vipWearing()))return{cs:'',sd:''};const now=performance.now(),n=typeof MP!=='undefined'&&MP.remotes?MP.remotes.size:0;
+  if(n!==CSK.wireN){CSK.wireN=n;CSK.wireT=now+4000;}return{cs:CSK.ownHash,sd:now<CSK.wireT||now%6000<250?CSK.ownData:''};}
 // ---- other people's painted skins
 function cskRemember(h,data){if(CSK.cache.has(h)||cskHash(data)!==h)return;const V=cskDecode(data);if(!V)return;CSK.cache.set(h,{data,V});
   if(CSK.cache.size>40){const k=CSK.cache.keys().next().value;CSK.cache.delete(k);}}
@@ -17492,7 +17703,7 @@ function openSkinEditor(o){o=o||{};let V,name;
       if(SKE.tool==='pick'){const c=cskGet(SKE.V,SKE.view,x,y);if(c){SKE.col=c;SKE.tool='pen';}skeDraw();return;}
       SKE.undo.push(cskClone(SKE.V));if(SKE.undo.length>40)SKE.undo.shift();SKE.redo=[];
       if(SKE.tool==='fill'){skeFill(x,y);SKE.down=false;skeDraw();return;}skeLine(x,y);skeDraw();});
-    cv.addEventListener('pointermove',e=>{const[x,y]=at(e);const p=cskPartAt(SKE.view,x,y);$('ske-part').textContent=p?p[0]:'';if(!SKE.down||SKE.tool!=='pen')return;skeLine(x,y);skeDraw();});
+    cv.addEventListener('pointermove',e=>{const[x,y]=at(e);const p=cskPartAt(SKE.view,x,y);$('ske-part').textContent=p?p[0]:'';if(!SKE.down||(SKE.tool!=='pen'&&SKE.tool!=='erase'))return;skeLine(x,y);skeDraw();});
     const up=()=>{SKE.down=false;SKE.last=null;};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('pointerleave',()=>{$('ske-part').textContent='';});}
   $('ske-name').value=name||'';skeDraw();showScreen('skined');}
 function skeDot(x,y){const k=SKE.view;if(!cskPartAt(k,x,y))return;cskSet(SKE.V,k,x,y,SKE.col);
@@ -17504,7 +17715,8 @@ function skeFill(x,y){const k=SKE.view,p=cskPartAt(k,x,y);if(!p)return;const fro
 function skeDraw(){if(!SKE)return;const k=SKE.view,W=CSK_W[k],cv=$('ske-cv');
   const narrow=window.innerWidth<620,cell=Math.max(7,Math.min(15,Math.floor(Math.min(window.innerHeight*(narrow?0.44:0.62),520)/32),Math.floor((window.innerWidth-60)/W)));cv.width=W*cell;cv.height=32*cell;cv.style.width=cv.width+'px';cv.style.height=cv.height+'px';
   const g=cv.getContext('2d');g.fillStyle='#141b22';g.fillRect(0,0,cv.width,cv.height);
-  for(let y=0;y<32;y++)for(let x=0;x<W;x++){if(!cskPartAt(k,x,y))continue;const c=cskGet(SKE.V,k,x,y);g.fillStyle=c?`rgb(${c})`:((x+y)&1?'#3a4048':'#30363d');g.fillRect(x*cell,y*cell,cell,cell);}
+  for(let y=0;y<32;y++)for(let x=0;x<W;x++){if(!cskPartAt(k,x,y))continue;const c=cskGet(SKE.V,k,x,y);g.fillStyle=c?`rgb(${c})`:((x+y)&1?'#3a4048':'#30363d');g.fillRect(x*cell,y*cell,cell,cell);
+    if(!c&&SKE.under){const u=cskGet(SKE.under,k,x,y);if(u){g.globalAlpha=0.3;g.fillStyle=`rgb(${u})`;g.fillRect(x*cell,y*cell,cell,cell);g.globalAlpha=1;}}}
   g.strokeStyle='rgba(0,0,0,.22)';g.lineWidth=1;g.beginPath();for(let x=0;x<=W;x++){g.moveTo(x*cell+0.5,0);g.lineTo(x*cell+0.5,cv.height);}for(let y=0;y<=32;y++){g.moveTo(0,y*cell+0.5);g.lineTo(cv.width,y*cell+0.5);}g.stroke();
   g.strokeStyle='rgba(255,230,168,.75)';g.lineWidth=2;for(const p of CSK_PARTS[k])g.strokeRect(p[1]*cell+1,p[2]*cell+1,p[3]*cell-2,p[4]*cell-2);
   if(SKE.mirror&&k!=='S'){g.strokeStyle='rgba(120,200,255,.8)';g.setLineDash([4,4]);g.beginPath();g.moveTo(8*cell,0);g.lineTo(8*cell,cv.height);g.stroke();g.setLineDash([]);}
@@ -17631,7 +17843,8 @@ async function cskImportFile(file){
   const z=cskSkinSize(img);
   if(z.err==='shape'){say('この画像（'+img.w+'×'+img.h+'）はスキンの形ではありません。キャラクターの絵ではなく、スキンのページの「ダウンロード」で保存した、展開図のような正方形の画像（64×64）を選んでください',false);return;}
   if(z.err==='small'){say('画像が小さすぎます（'+img.w+'×'+img.h+'）。64×64 のスキン画像を選んでください',false);return;}
-  const V=cskFromMC(z.data,64,z.H);cskQuantize(V,240);const enc=cskEncode(V);if(enc.length>6000){say('色が多すぎて読み込めませんでした',false);return;}
+  const r=cskMCFromImage(z.data,64,z.H);let V=null,enc='';for(const mx of[240,120,60,30]){const mc=r.mc.slice();cskQuantizeArr(mc,mx);V=cskMCFull(mc,r.slim);enc=cskEncode(V);if(enc.length<=6000)break;}
+  if(enc.length>6000){say('色が多すぎて読み込めませんでした',false);return;}
   const d=cskD();if(d.list.length>=CSK_MAX){say('マイスキンは'+CSK_MAX+'こまでです。いらないものを消してから読み込んでください',false);return;}
   let name=cleanName(String(file.name||'').replace(/\.[a-z0-9]+$/i,''),true);if(!name||/^(image|img|blob|clipboard|画像|無題)$/i.test(name))name='読み込んだスキン';
   const e={id:'k'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),n:name,d:enc,at:Date.now()};d.list.push(e);cskSave();cskWear('c',e.id);
@@ -17780,6 +17993,183 @@ function cskVipSection(on){const host=document.getElementById('sk-tpl');if(!host
   const note=document.createElement('div');note.style.cssText='color:#9ab;font-size:11px';note.textContent='細身で、本物の人に近い体の割合（頭が小さく、足が長い）のスキンです。マルチプレイでは、ほかの人にもこの姿で見えます。';opt.appendChild(note);
   sec.append(card,opt);}
 
+// ================================================================ skins read from a picture, kept whole: the Minecraft layout itself
+// A picture's skin is kept as its own 64×64 texture (V.mc): every face of every part, and the second layer (hat, hood,
+// jacket, sleeves, trousers) as a shell of its own, a little bigger than the body (half a pixel round the head, a quarter
+// round the rest) — where the picture is see-through, so is the shell, and the body shows through it or nothing at all.
+// The flat pictures (front, back, sides, tops) are still made from it for the cards and the painter.
+// Parts in the layout: [name, u, v, width, height, depth, layer]
+function cskMCParts(slim){const aw=slim?3:4;return[
+  ['head',0,0,8,8,8,0],['heado',32,0,8,8,8,1],['body',16,16,8,12,4,0],['bodyo',16,32,8,12,4,1],
+  ['ra',40,16,aw,12,4,0],['rao',40,32,aw,12,4,1],['la',32,48,aw,12,4,0],['lao',48,48,aw,12,4,1],
+  ['rl',0,16,4,12,4,0],['rlo',0,32,4,12,4,1],['ll',16,48,4,12,4,0],['llo',0,48,4,12,4,1]];}
+// a box's faces inside its part, in the order the model draws them [+x right side, -x left side, top, bottom, back, front],
+// with how each is turned (1: left↔right, 2: top↔bottom): the top is seen from above with the back at its top
+const cskMCFaceRects=(w,h,d)=>[[0,d,d,h,0],[d+w,d,d,h,0],[d,0,w,d,3],[d+w,0,w,d,1],[2*d+w,d,w,h,0],[d,d,w,h,0]];
+const CSK_MCM={};
+function cskMCMask(slim){const k=slim?'s':'c';if(CSK_MCM[k])return CSK_MCM[k];const m=new Uint8Array(4096);
+  for(const[n,u,v,w,h,d,ly]of cskMCParts(slim))for(const[x0,y0,fw,fh]of cskMCFaceRects(w,h,d))for(let y=0;y<fh;y++)for(let x=0;x<fw;x++)m[(v+y0+y)*64+u+x0+x]=ly+1;
+  return CSK_MCM[k]=m;}
+// where each pixel of the flat pictures comes from: [picture, x, y, body x, body y, second-layer x, second-layer y]
+const CSK_MCMAPS={};
+function cskMCMap(slim){const key=slim?'s':'c';if(CSK_MCMAPS[key])return CSK_MCMAPS[key];const L=[],aw=slim?3:4;
+  const cp=(k,dx,dy,w,h,bx,by,ox,oy,sw)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){let sx=x;if(sw&&sw!==w)sx=clamp(Math.round((x+0.5)*sw/w-0.5),0,sw-1);L.push([k,dx+x,dy+y,bx+sx,by+y,ox+sx,oy+y]);}};
+  cp('F',4,0,8,8,8,8,40,8);cp('F',4,8,8,12,20,20,20,36);cp('F',0,8,4,12,44,20,44,36,aw);cp('F',12,8,4,12,36,52,52,52,aw);cp('F',4,20,4,12,4,20,4,36);cp('F',8,20,4,12,20,52,4,52);
+  cp('B',4,0,8,8,24,8,56,8);cp('B',4,8,8,12,32,20,32,36);cp('B',0,8,4,12,slim?43:44,52,slim?59:60,52,aw);cp('B',12,8,4,12,slim?51:52,20,slim?51:52,36,aw);cp('B',4,20,4,12,28,52,12,52);cp('B',8,20,4,12,12,20,12,36);
+  cp('S',0,0,8,8,0,8,32,8);cp('S',2,8,4,12,40,20,40,36);cp('S',2,20,4,12,0,20,0,36);
+  cp('L',0,0,8,8,16,8,48,8);cp('L',2,8,4,12,slim?39:40,52,slim?55:56,52);cp('L',2,20,4,12,24,52,8,52);
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){L.push(['T',c,r,15-c,7-r,47-c,7-r]);L.push(['T',8+c,r,23-c,r,55-c,r]);}
+  return CSK_MCMAPS[key]=L;}
+// the flat pictures of a texture: 'c' the two layers together, 0 the body only, 1 the second layer only (see-through where empty)
+function cskMCViews(mc,slim,mode){const V=cskBlank();V.L=new Uint8ClampedArray(8*32*4);V.T=new Uint8ClampedArray(16*8*4);if(slim)V.slim=true;
+  const at=(x,y)=>{const i=(y*64+x)*4;return mc[i+3]>=128?[mc[i],mc[i+1],mc[i+2]]:null;};
+  for(const[k,x,y,bx,by,ox,oy]of cskMCMap(slim)){let c;if(mode===1)c=at(ox,oy);else{c=at(bx,by)||[0,0,0];if(mode!==0){const o=at(ox,oy);if(o)c=o;}}if(c)cskSet(V,k,x,y,c);}
+  return V;}
+function cskMCFull(mc,slim){const V=cskMCViews(mc,slim,'c');V.mc=mc;return V;}
+// the painter's changes go back into the texture (only the pixels that changed, so a 3-pixel arm drawn 4 wide keeps the stroke)
+function cskMCWrite(mc,slim,mode,V){const V0=cskMCViews(mc,slim,mode);
+  for(const[k,x,y,bx,by,ox,oy]of cskMCMap(slim)){const a=cskGet(V,k,x,y),b=cskGet(V0,k,x,y);if((a?a.join():'')===(b?b.join():''))continue;
+    const X=mode===1?ox:bx,Y=mode===1?oy:by,i=(Y*64+X)*4;if(a){mc[i]=a[0];mc[i+1]=a[1];mc[i+2]=a[2];mc[i+3]=255;}else if(mode===1)mc[i+3]=0;}}
+// a picture (64×64, or the old 64×32) → the texture, the way the game itself reads skins: the body always solid, the second
+// layer see-through where it is empty; old skins get their left arm and leg from the right ones (mirrored)
+function cskMCFromImage(data,W,H){const legacy=H*2===W,mc=new Uint8ClampedArray(64*64*4);mc.set(legacy?data.subarray(0,64*32*4):data.subarray(0,64*64*4));
+  if(legacy){const R=[[4,16,16,32,4,4],[8,16,16,32,4,4],[0,20,24,32,4,12],[4,20,16,32,4,12],[8,20,8,32,4,12],[12,20,16,32,4,12],[44,16,-8,32,4,4],[48,16,-8,32,4,4],[40,20,0,32,4,12],[44,20,-8,32,4,12],[48,20,-16,32,4,12],[52,20,-8,32,4,12]];
+    for(const[sx,sy,dx,dy,w,h]of R)for(let y=0;y<h;y++)for(let x=0;x<w;x++){const s=((sy+y)*64+sx+x)*4,d=((sy+dy+y)*64+sx+dx+(w-1-x))*4;for(let k=0;k<4;k++)mc[d+k]=mc[s+k];}}
+  let opaque=true;for(let i=3;i<mc.length;i+=4)if(mc[i]<128){opaque=false;break;}
+  const px=(x,y)=>{const i=(y*64+x)*4;return[mc[i],mc[i+1],mc[i+2],mc[i+3]];};
+  // a picture with no see-through pixel at all (a JPEG, a copy with a background): the corner the layout never uses shows that background
+  const bg=opaque?px(2,2):null,clear=c=>c[3]<8||(!!bg&&Math.abs(c[0]-bg[0])+Math.abs(c[1]-bg[1])+Math.abs(c[2]-bg[2])<48);
+  let slim=false;if(!legacy){let n=0,m=0;for(let y=20;y<32;y++)for(const x of[54,55])if(clear(px(x,y)))n++;for(let y=16;y<20;y++)for(const x of[50,51])if(clear(px(x,y)))m++;slim=n>=22&&m>=6;}
+  // the hat: an old skin whose hat area has no see-through pixel has no hat (the game's own rule), and a hat of one solid colour is not one either
+  let hatOK=true;{const c0=px(40,8);let clr=false,same=true;for(let y=0;y<16;y++)for(let x=32;x<64;x++){const c=px(x,y);if(clear(c))clr=true;if(y>=8&&(c[3]<250||c[0]!==c0[0]||c[1]!==c0[1]||c[2]!==c0[2]))same=false;}
+    if((legacy&&!clr)||same)hatOK=false;}
+  const mask=cskMCMask(slim);
+  for(let i=0;i<4096;i++){const o=i*4,ly=mask[i];if(!ly){mc[o]=mc[o+1]=mc[o+2]=mc[o+3]=0;continue;}
+    if(ly===1){mc[o+3]=255;continue;}
+    const y=i>>6;if((y<16&&!hatOK)||clear([mc[o],mc[o+1],mc[o+2],mc[o+3]])||mc[o+3]<128){mc[o]=mc[o+1]=mc[o+2]=mc[o+3]=0;}else mc[o+3]=255;}
+  return{mc,slim};}
+function cskQuantizeArr(a,max){const cnt=new Map();for(let i=0;i<a.length;i+=4)if(a[i+3]>=128){const c=a[i]<<16|a[i+1]<<8|a[i+2];cnt.set(c,(cnt.get(c)||0)+1);}
+  if(cnt.size<=max)return;let boxes=[[...cnt.entries()].map(([c,n])=>[c>>16&255,c>>8&255,c&255,n])];
+  const span=b=>{let r=[255,255,255,0,0,0];for(const p of b)for(let j=0;j<3;j++){r[j]=Math.min(r[j],p[j]);r[j+3]=Math.max(r[j+3],p[j]);}return r;};
+  while(boxes.length<max){let bi=-1,bs=0,bc=0;for(let i=0;i<boxes.length;i++){const b=boxes[i];if(b.length<2)continue;const r=span(b);for(let j=0;j<3;j++){const w=(r[j+3]-r[j])*(j===1?1.2:1);if(w>bs){bs=w;bi=i;bc=j;}}}
+    if(bi<0)break;const b=boxes[bi].sort((p,q)=>p[bc]-q[bc]);let tot=0;for(const p of b)tot+=p[3];let acc=0,cut=1;for(let i=0;i<b.length-1;i++){acc+=b[i][3];if(acc*2>=tot){cut=i+1;break;}}boxes.splice(bi,1,b.slice(0,cut),b.slice(cut));}
+  const to=new Map();for(const b of boxes){let n=0,r=0,g=0,bb=0;for(const p of b){n+=p[3];r+=p[0]*p[3];g+=p[1]*p[3];bb+=p[2]*p[3];}const avg=[Math.round(r/n),Math.round(g/n),Math.round(bb/n)];for(const p of b)to.set(p[0]<<16|p[1]<<8|p[2],avg);}
+  for(let i=0;i<a.length;i+=4)if(a[i+3]>=128){const m=to.get(a[i]<<16|a[i+1]<<8|a[i+2]);if(m){a[i]=m[0];a[i+1]=m[1];a[i+2]=m[2];}}}
+// ---- saved form v4: [4, flags (1 thin arms), colours, palette, then the 64×64 indices packed: a byte under 128 = that many+1 values
+// follow as they are, 128 and up = the next value repeated (byte-125) times]
+function cskPack(a){const o=[],n=a.length;let i=0;
+  while(i<n){let r=1;while(i+r<n&&r<130&&a[i+r]===a[i])r++;if(r>=3){o.push(125+r,a[i]);i+=r;continue;}
+    const s=i;while(i<n&&i-s<128){let rr=1;while(i+rr<n&&rr<3&&a[i+rr]===a[i])rr++;if(rr>=3)break;i++;}o.push(i-s-1);for(let k=s;k<i;k++)o.push(a[k]);}
+  return o;}
+function cskUnpack(s,p,n){const a=new Uint8Array(n);let i=0;while(i<n&&p<s.length){const c=s.charCodeAt(p++);if(c<128){for(let k=0;k<=c;k++){if(i>=n||p>=s.length)break;a[i++]=s.charCodeAt(p++);}}
+  else{if(p>=s.length)return null;const v=s.charCodeAt(p++),r=c-125;for(let k=0;k<r&&i<n;k++)a[i++]=v;}}return i<n?null:a;}
+function cskEncodeMC(V){const mc=V.mc,mask=cskMCMask(V.slim),pal=[],map=new Map(),idx=new Uint8Array(4096);
+  for(let i=0;i<4096;i++){const o=i*4;if(!mask[i]||mc[o+3]<128)continue;const c=(mc[o]<<16)|(mc[o+1]<<8)|mc[o+2];let j=map.get(c);
+    if(j===undefined){if(pal.length<250){pal.push(c);j=pal.length;map.set(c,j);}else{let bd=1e9;for(let q=0;q<pal.length;q++){const p=pal[q],d=Math.abs((p>>16)-(c>>16))+Math.abs((p>>8&255)-(c>>8&255))+Math.abs((p&255)-(c&255));if(d<bd){bd=d;j=q+1;}}}}
+    idx[i]=j;}
+  const out=[4,V.slim?1:0,pal.length];for(const c of pal)out.push(c>>16&255,c>>8&255,c&255);for(const b of cskPack(idx))out.push(b);
+  let s='';for(const b of out)s+=String.fromCharCode(b);return btoa(s);}
+function cskDecodeMC(s){const fl=s.charCodeAt(1),np=s.charCodeAt(2);let p=3;const pal=[];for(let i=0;i<np;i++){if(p+2>=s.length)return null;pal.push([s.charCodeAt(p),s.charCodeAt(p+1),s.charCodeAt(p+2)]);p+=3;}
+  const idx=cskUnpack(s,p,4096);if(!idx)return null;const mc=new Uint8ClampedArray(4096*4);
+  for(let i=0;i<4096;i++){const v=idx[i];if(!v)continue;if(v>np)return null;const c=pal[v-1],o=i*4;mc[o]=c[0];mc[o+1]=c[1];mc[o+2]=c[2];mc[o+3]=255;}
+  return cskMCFull(mc,!!(fl&1));}
+{const _e=cskEncode;cskEncode=function(V){return V&&V.mc?cskEncodeMC(V):_e(V);};
+ const _d=cskDecode;cskDecode=function(str){try{if(typeof str==='string'&&str.length<=6000){const s=atob(str);if(s.charCodeAt(0)===4)return cskDecodeMC(s);}}catch(e){return null;}return _d(str);};
+ const _c=cskClone;cskClone=function(V){const o=_c(V);if(V.mc)o.mc=V.mc.slice();return o;};}
+// ---- the texture in the atlas: each part copied into its own tiles (16 a skin), faces never across two tiles
+MODHOOK.tex.push(()=>{for(const slot of CSK.slots){const st=SKIN_TILES[slot];st.mcT=[];for(let i=0;i<16;i++)st.mcT.push(nt('CSKMC'+slot+'_'+i));}});
+function cskPaintMC(st,V){if(!st)return;if(!V||!V.mc||!st.mcT){delete st.mcf;return;}
+  const mc=V.mc,mcf={};let ti=0;
+  for(const[name,u,v,w,h,d,ly]of cskMCParts(V.slim)){const RW=2*d+2*w,RH=d+h,n=Math.ceil(RW/16),tiles=st.mcT.slice(ti,ti+n);ti+=n;
+    // the body's tiles: the unused corners take the part's own colour (so a far-off, blurred look never has holes); the shell's stay clear
+    let r=0,g=0,b=0,k=0,any=false;for(const[x0,y0,fw,fh]of cskMCFaceRects(w,h,d))for(let y=0;y<fh;y++)for(let x=0;x<fw;x++){const o=((v+y0+y)*64+u+x0+x)*4;if(mc[o+3]>=128){r+=mc[o];g+=mc[o+1];b+=mc[o+2];k++;any=true;}}
+    const fill=ly?[0,0,0,0]:[k?r/k:120,k?g/k:120,k?b/k:120,255];
+    for(const t of tiles){const tx=(t%TPR)*16,ty=Math.floor(t/TPR)*16;for(let y=0;y<16;y++)for(let x=0;x<16;x++){const i=((ty+y)*AT+tx+x)*4;ATLAS[i]=fill[0];ATLAS[i+1]=fill[1];ATLAS[i+2]=fill[2];ATLAS[i+3]=fill[3];}}
+    const put=(t,lx,ly2,sx,sy)=>{const tx=(t%TPR)*16+lx,ty=Math.floor(t/TPR)*16+ly2,s=(sy*64+sx)*4,i=(ty*AT+tx)*4;if(!ly||mc[s+3]>=128){ATLAS[i]=mc[s];ATLAS[i+1]=mc[s+1];ATLAS[i+2]=mc[s+2];ATLAS[i+3]=255;}};
+    const faces=[];let spare=RW%16;   // a face that would cross from one tile into the next moves to the free end of the last tile
+    for(const[x0,y0,fw,fh,flip]of cskMCFaceRects(w,h,d)){let tIdx=Math.floor(x0/16),lx=x0%16,ly2=y0;
+      if(Math.floor((x0+fw-1)/16)!==tIdx){tIdx=n-1;lx=spare;ly2=0;spare+=fw;}
+      for(let y=0;y<fh;y++)for(let x=0;x<fw;x++)put(tiles[tIdx],lx+x,ly2+y,u+x0+x,v+y0+y);
+      faces.push([tiles[tIdx],lx,ly2,fw,fh,flip]);}
+    mcf[name]=ly&&!any?null:faces;}
+  st.mcf=mcf;st.geo=V.slim?HG_ALEX:undefined;if(typeof CSK!=='undefined')CSK.dirty=true;}
+{const _p=cskPaintSlot;cskPaintSlot=function(slot,V){_p(slot,V);cskPaintMC(SKIN_TILES[slot],V);};}
+// a box whose faces each show a piece of a tile: [tile, x, y, w, h, turn] in tile pixels (null: the face is not drawn);
+// vA..vB: the part of the height the sides show (a thigh shows the top two thirds of the leg, a shin the rest)
+function pushBoxF(buf,M,x0,y0,z0,x1,y1,z1,F,shMul,sk,bl,vA,vB){
+  buf.ensure(24);const X=[x0,x1],Y=[y0,y1],Z=[z0,z1],a=vA==null?0:vA,b=vB==null?1:vB;
+  for(let f=0;f<6;f++){const q=F[f];if(!q)continue;const fd=FACES[f],base=buf.nv,side=f!==2&&f!==3;
+    for(let v=0;v<4;v++){const p=fd.v[v],x=X[p[0]],y=Y[p[1]],z=Z[p[2]];let uu=QUV[v][0],vv=QUV[v][1];if(side)vv=a+(b-a)*vv;if(q[5]&1)uu=1-uu;if(q[5]&2)vv=1-vv;
+      buf.vert(M[0]*x+M[1]*y+M[2]*z+M[3],M[4]*x+M[5]*y+M[6]*z+M[7],M[8]*x+M[9]*y+M[10]*z+M[11],q[0],(q[1]+0.02+uu*(q[3]-0.04))/16,(q[2]+0.02+vv*(q[4]-0.04))/16,shMul,sk,bl);}
+    buf.quad(base,false);}}
+const cskInfl=(b,d)=>[b[0]-d,b[1]-d,b[2]-d,b[3]+d,b[4]+d,b[5]+d];
+// a part and its shell; a limb in two pieces (above and below the knee or elbow), the shell's inner ends left open
+function mcPart(buf,M,box,F,O,d,sh,sk,bl){pushBoxF(buf,M,...box,F,sh,sk,bl);if(O)pushBoxF(buf,M,...cskInfl(box,d),O,sh,sk,bl);}
+function mcLimb(buf,Mu,Ml,bu,bd,F,O,tv,sv,sh,sk,bl){pushBoxF(buf,Mu,...bu,F,sh,sk,bl,0,tv);pushBoxF(buf,Ml,...bd,F,sh,sk,bl,sv,1);
+  if(O){pushBoxF(buf,Mu,...cskInfl(bu,0.25),[O[0],O[1],O[2],null,O[4],O[5]],sh,sk,bl,0,tv);pushBoxF(buf,Ml,...cskInfl(bd,0.25),[O[0],O[1],null,O[3],O[4],O[5]],sh,sk,bl,sv,1);}}
+// ---- the 3D look on the skin screens, with the shell (its inside shows through the see-through parts)
+function cskMCCanvas(V){if(V._mcc&&V._mcv===V.mc)return V._mcc;const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),im=g.createImageData(64,64);im.data.set(V.mc);g.putImageData(im,0,0);
+  try{Object.defineProperty(V,'_mcc',{value:c,writable:true,configurable:true,enumerable:false});Object.defineProperty(V,'_mcv',{value:V.mc,writable:true,configurable:true,enumerable:false});}catch(e){}return c;}
+function cskDraw3DMC(cv,V,turn){const g=cv.getContext('2d'),W=cv.width,H=cv.height;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);g.imageSmoothingEnabled=false;
+  const src=cskMCCanvas(V),P={};for(const p of cskMCParts(V.slim))P[p[0]]=p;
+  const face=(name,fi)=>{const[n,u,v,w,h,d]=P[name],R=cskMCFaceRects(w,h,d)[fi],c=document.createElement('canvas');c.width=R[2];c.height=R[3];const q=c.getContext('2d');q.imageSmoothingEnabled=false;
+    q.translate(R[4]&1?R[2]:0,R[4]&2?R[3]:0);q.scale(R[4]&1?-1:1,R[4]&2?-1:1);q.drawImage(src,u+R[0],v+R[1],R[2],R[3],0,0,R[2],R[3]);return c;};
+  const aw=V.slim?3:4,boxes=[['ll',-4,0,-2,0,12,2],['rl',0,0,-2,4,12,2],['body',-4,12,-2,4,24,2],['la',-4-aw,12,-2,-4,24,2],['ra',4,12,-2,4+aw,24,2],['head',-4,24,-4,4,32,4]];
+  const a=[0.62,-0.62,Math.PI-0.62,Math.PI+0.62][turn&3],ca=Math.cos(a),sa=Math.sin(a),s=Math.min(W/26,H/46),ox=W/2,oy=H-s*5;
+  const Pp=(x,y,z)=>{const rx=x*ca-z*sa,rz=x*sa+z*ca;return[ox-rx*s,oy-y*s+rz*s*0.28];},depth=(x,y,z)=>x*sa+z*ca,quads=[];
+  for(const[nm,bx0,by0,bz0,bx1,by1,bz1]of boxes)for(const shell of[0,1]){const name=shell?nm+'o':nm;if(shell&&!cskMCAny(V,name))continue;const d=shell?(nm==='head'?0.5:0.25):0;
+    const x0=bx0-d,y0=by0-d,z0=bz0-d,x1=bx1+d,y1=by1+d,z1=bz1+d;
+    const L=[[5,[x1,y1,z0],[x0,y1,z0],[x1,y0,z0],[0,0,-1]],[4,[x0,y1,z1],[x1,y1,z1],[x0,y0,z1],[0,0,1]],[0,[x1,y1,z1],[x1,y1,z0],[x1,y0,z1],[1,0,0]],[1,[x0,y1,z0],[x0,y1,z1],[x0,y0,z0],[-1,0,0]],[2,[x0,y1,z0],[x1,y1,z0],[x0,y1,z1],[0,1,0]]];
+    for(const[fi,o,u,v,n]of L){const nz=n[0]*sa+n[2]*ca;if(!shell&&n[1]===0&&nz>-0.05)continue;
+      quads.push({img:face(name,fi),o,u,v,d:depth((x0+x1)/2+n[0]*(x1-x0)/2,(y0+y1)/2,(z0+z1)/2+n[2]*(z1-z0)/2)-(n[1]?0.01:0)-(shell?0.001:0)});}}
+  quads.sort((p,q)=>q.d-p.d);
+  for(const q of quads){const O=Pp(...q.o),U=Pp(...q.u),V2=Pp(...q.v),w=q.img.width,h=q.img.height;g.setTransform((U[0]-O[0])/w,(U[1]-O[1])/w,(V2[0]-O[0])/h,(V2[1]-O[1])/h,O[0],O[1]);g.drawImage(q.img,0,0);}
+  g.setTransform(1,0,0,1,0,0);}
+function cskMCAny(V,name){const p=cskMCParts(V.slim).find(q=>q[0]===name);if(!p)return false;const[n,u,v,w,h,d]=p;
+  for(const[x0,y0,fw,fh]of cskMCFaceRects(w,h,d))for(let y=0;y<fh;y++)for(let x=0;x<fw;x++)if(V.mc[((v+y0+y)*64+u+x0+x)*4+3]>=128)return true;return false;}
+{const _d3=cskDraw3D;cskDraw3D=function(cv,V,turn){if(V&&V.mc)return cskDraw3DMC(cv,V,turn);return _d3(cv,V,turn);};}
+
+// ---- the painter with a texture skin: the body (1枚目) and the shell (2枚目) are painted one at a time, the shell with an eraser
+// for see-through pixels (the body faintly underneath to paint against); every stroke goes back into the texture
+function skeLayerUI(){const on=!!(SKE&&SKE.mc),ly=$('ske-lay'),er=$('ske-erase');if(!ly||!er)return;ly.style.display=on?'':'none';er.style.display=on&&SKE.layer===1?'':'none';
+  for(const b of ly.querySelectorAll('button'))b.classList.toggle('on',on&&+b.dataset.ly===SKE.layer);er.classList.toggle('on',SKE&&SKE.tool==='erase');}
+function skeSetLayer(n){if(!SKE||!SKE.mc||SKE.layer===n)return;cskMCWrite(SKE.mc,SKE.slim,SKE.layer,SKE.V);SKE.layer=n;SKE.V=cskMCViews(SKE.mc,SKE.slim,n);
+  SKE.under=n===1?cskMCViews(SKE.mc,SKE.slim,0):null;SKE.undo=[];SKE.redo=[];if(n===0&&SKE.tool==='erase')SKE.tool='pen';skeDraw();}
+{const _o=openSkinEditor;openSkinEditor=function(o){_o(o);if(!SKE)return;
+  if(!$('ske-lay')){const tl0=document.querySelector('#skined .ske-tools'),d=document.createElement('div');d.className='seg';d.id='ske-lay';d.style.cssText='margin:2px 0 6px;flex-wrap:wrap;justify-content:center';
+    d.innerHTML='<button class="small" data-ly="0">1枚目（体）</button><button class="small" data-ly="1">2枚目（服・フード）</button>';tl0.before(d);
+    for(const b of d.querySelectorAll('button'))b.onclick=()=>skeSetLayer(+b.dataset.ly);
+    const tl=document.querySelector('#skined .ske-tools'),e=document.createElement('button');e.id='ske-erase';e.textContent='けしゴム';e.onclick=()=>{SKE.tool='erase';skeDraw();};tl.insertBefore(e,tl.children[3]||null);
+    $('ske-tplgo').onclick=()=>{SKE.undo.push(cskClone(SKE.V));SKE.redo=[];SKE.mc=null;SKE.layer=0;SKE.under=null;if(SKE.tool==='erase')SKE.tool='pen';SKE.V=cskFromPreset(+$('ske-tpl').value);skeDraw();};}
+  const V=SKE.V;SKE.mc=V&&V.mc?V.mc.slice():null;SKE.slim=!!(V&&V.slim);SKE.layer=0;SKE.under=null;if(SKE.mc)SKE.V=cskMCViews(SKE.mc,SKE.slim,0);skeDraw();};}
+{const _dot=skeDot;skeDot=function(x,y){if(SKE&&SKE.tool==='erase'){if(!SKE.mc||SKE.layer!==1)return;const c=SKE.col;SKE.col=null;try{_dot(x,y);}finally{SKE.col=c;}return;}_dot(x,y);};}
+{const _dr=skeDraw;skeDraw=function(){if(SKE&&SKE.mc){cskMCWrite(SKE.mc,SKE.slim,SKE.layer,SKE.V);SKE.V=cskMCViews(SKE.mc,SKE.slim,SKE.layer);if(SKE.layer===1)SKE.under=cskMCViews(SKE.mc,SKE.slim,0);}
+  _dr();if(SKE&&SKE.mc)cskDraw3D($('ske-3d'),{mc:SKE.mc,slim:SKE.slim},SKE.turn);skeLayerUI();};}
+{const _sv=skeSave;skeSave=function(){if(!SKE||!SKE.mc)return _sv();cskMCWrite(SKE.mc,SKE.slim,SKE.layer,SKE.V);const keep=SKE.V;SKE.V=cskMCFull(SKE.mc.slice(),SKE.slim);const r=_sv();
+  const el=document.getElementById('skined');if(SKE&&el&&!el.classList.contains('hidden'))SKE.V=cskMCViews(SKE.mc,SKE.slim,SKE.layer);return r;};}
+
+// ================================================================ 超軽量モード（設定）
+// For as long as it is on: every MOD (minimap, animals, bosses, …) and the shaders of the Real Mod are off — the MOD
+// settings themselves are left alone, so turning it off brings everything back — the sight is 3 chunks, the picture is
+// drawn at 1 pixel per screen pixel (and lower when it gets slow), the hidden-cave / off-screen culling of 軽量化 is on,
+// and only the chunks in front of the camera are made (90_main.js streamChunks).
+function curRD(){return settings.lite?Math.min(settings.rd|0||3,3):settings.rd;}
+{const _x=xmodOn;xmodOn=function(k){if(settings.lite)return false;return _x.apply(this,arguments);};}
+{const _r=realOn;realOn=function(){if(settings.lite)return false;return _r.apply(this,arguments);};}
+{const _p=perfOn;perfOn=function(){if(settings.lite)return true;return _p.apply(this,arguments);};}
+function liteApply(){try{resize();}catch(e){}if(typeof buildXmodRows==='function'&&document.getElementById('modscreen')&&!document.getElementById('modscreen').classList.contains('hidden'))buildXmodRows();
+  if(state!=='title')message(settings.lite?'超軽量モード：MODとシェーダーを止めて軽くしました':'超軽量モードを切りました（MODとシェーダーは元どおり）',2200);}
+// ================================================================ the arrow keys turn the view
+// held longer, they turn faster (a tap is a small, exact turn); the speed follows 視点の感度
+const ARROWLOOK={h:0,v:0};
+XMOD_TICK.push(dt=>{
+  if(state!=='play'||player.dead){ARROWLOOK.h=ARROWLOOK.v=0;return;}
+  const lx=(keyDown('lookRight')?1:0)-(keyDown('lookLeft')?1:0),ly=(keyDown('lookUp')?1:0)-(keyDown('lookDown')?1:0);
+  ARROWLOOK.h=lx?Math.min(1,ARROWLOOK.h+dt*2.5):0;ARROWLOOK.v=ly?Math.min(1,ARROWLOOK.v+dt*2.5):0;
+  if(!lx&&!ly)return;const k=(0.55+(settings.sens|0||8)/12)*dt;
+  look(lx*k*(1.0+1.4*ARROWLOOK.h),-ly*k*(0.7+0.9*ARROWLOOK.v));
+});
+
 // ---------------------------------------------------------------- chunk streaming
 const OFFSETS=[];for(let dz=-16;dz<=16;dz++)for(let dx=-16;dx<=16;dx++)OFFSETS.push([dx,dz,Math.hypot(dx,dz)]);OFFSETS.sort((a,b)=>a[2]-b[2]);
 let frameCount=0;
@@ -17787,12 +18177,18 @@ function streamChunks(px,pz,R,budget){
   const t0=performance.now(),pcx=Math.floor(px/16),pcz=Math.floor(pz/16);
   for(const c of world.urgent){if(c.dirty&&world.chunks.has(ckey(c.cx,c.cz))&&neighborsReady(c))meshChunk(c);}
   world.urgent.clear();
+  // 超軽量モード: only what lies in front of the camera is made (a margin to each side, and always the chunks right round you)
+  let vx=0,vz=0,cosG=-2,cosM=-2;
+  if(settings.lite&&state==='play'&&typeof fw!=='undefined'){const h=Math.hypot(fw[0],fw[2]);if(h>0.25){vx=fw[0]/h;vz=fw[2]/h;
+    const hf=Math.atan(Math.tan((typeof fovCur!=='undefined'?fovCur:70)*Math.PI/360)*(typeof aspect!=='undefined'?aspect:1.6));cosG=Math.cos(Math.min(Math.PI,hf+0.75));cosM=Math.cos(Math.min(Math.PI,hf+0.45));}}
   for(let i=0;i<OFFSETS.length;i++){
     const o=OFFSETS[i];if(o[2]>R+2)break;
     if(performance.now()-t0>budget)break;
+    let inView=true,inMesh=true;if(cosG>-2&&o[2]>1.5){const d=(o[0]*vx+o[1]*vz)/o[2];inView=d>=cosG;inMesh=d>=cosM;}
+    if(!inView)continue;
     const cx=pcx+o[0],cz=pcz+o[1];let c=world.getChunk(cx,cz);
     if(!c){c=world.createChunk(cx,cz);onChunkCreated(c);continue;}
-    if(o[2]<=R+0.5&&c.dirty&&neighborsReady(c))meshChunk(c);
+    if(inMesh&&o[2]<=R+0.5&&c.dirty&&neighborsReady(c))meshChunk(c);
   }
   if(++frameCount%60===0){
     for(const[k,c]of world.chunks){if(Math.max(Math.abs(c.cx-pcx),Math.abs(c.cz-pcz))>R+3){freeMesh(c.solid);freeMesh(c.water);world.chunks.delete(k);}}
@@ -17810,11 +18206,11 @@ function frame(now){
   const sky=skyState();
   if(state==='title'){
     titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=(dayTime+dt/(settings.day*60))%1;
-    streamChunks(titleCam.x,titleCam.z,Math.min(settings.rd,5),8);
+    streamChunks(titleCam.x,titleCam.z,Math.min(curRD(),5),8);
   }else if(state==='connecting'){
     if(MP.active)mpTick(dt);
   }else if(state==='loading'){
-    streamChunks(player.pos[0],player.pos[2],settings.rd,40);
+    streamChunks(player.pos[0],player.pos[2],curRD(),40);
     let done=0;for(const[cx,cz]of loadingTargets){const c=world.getChunk(cx,cz);if(c&&c.meshed)done++;}
     $('lbar').style.width=Math.round(done/loadingTargets.length*100)+'%';
     if(MP.active)mpTick(dt);
@@ -17825,7 +18221,7 @@ function frame(now){
       enterPlay();
       if(lookMode==='lock'&&!isLocked()){pauseGame('「ゲームに戻る」を押すと始まります');}
       else if(dimTravel){if(dimTravel!=='tp')message(DIM_NAMES[curDim],2200);dimTravel=false;}
-      else message(isTouch?(settings.moveCtl==='stick'?'左下のスティックで移動（輪の外まで前に倒すとダッシュ）、画面をドラッグで見回し、長押しで壊す、タップで置く':'左下の十字キーで移動、画面をドラッグで見回し、長押しで壊す、タップで置く'):(mode==='survival'?'サバイバル：まずは木を壊して原木を集めよう（E で持ち物）':'ようこそ！ E でブロック一覧が開きます'),5000);
+      else if(!(world&&world.arena))message(isTouch?(settings.moveCtl==='stick'?'左下のスティックで移動（輪の外まで前に倒すとダッシュ）、画面をドラッグで見回し、長押しで壊す、タップで置く':'左下の十字キーで移動、画面をドラッグで見回し、長押しで壊す、タップで置く'):(mode==='survival'?'サバイバル：まずは木を壊して原木を集めよう（E で持ち物）':'ようこそ！ E でブロック一覧が開きます'),5000);
     }
   }else{
     const running=state!=='paused'||MP.active;
@@ -17849,14 +18245,14 @@ function frame(now){
     }else{mining.active=false;if(eating.on)stopEating();if(charge.on&&state!=='paused')stopCharge();}
     if(world&&state!=='title'&&state!=='loading'){tickItems5(dt);tickMods(dt);}else if(typeof tickMods==='function')tickMods(dt);
     if(state==='container'){ctRefresh-=dt;if(ctRefresh<=0){ctRefresh=0.25;if(ctKind==='furnace'||ctKind==='brew')refreshContainer();}}
-    streamChunks(player.pos[0],player.pos[2],settings.rd,state==='play'?6:4);
+    streamChunks(player.pos[0],player.pos[2],curRD(),state==='play'?6:4);
     mpTick(dt);
     if(now-lastSave>15000){lastSave=now;saveGame();}
     dbgT-=dt;
     if(dbgT<=0){dbgT=0.25;
       renderStats();
       const h=(6+dayTime*24)%24,hh=Math.floor(h),mm=Math.floor((h-hh)*60);
-      let st=`${settings.showClock?String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+'  ':''}${MODE_JP[curModeName()]}${player.flying&&!specMode?'  [[fly]]':''}${curDim?'  '+DIM_NAMES[curDim]:''}`;
+      let st=`${settings.showClock?String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+'  ':''}${settings.lite?'超軽量  ':''}${MODE_JP[curModeName()]}${player.flying&&!specMode?'  [[fly]]':''}${curDim?'  '+DIM_NAMES[curDim]:''}`;
       if(gameRules.showCoordinates)$('coords').textContent='XYZ: '+player.pos.map(v=>Math.floor(v)).join(' / ');
       if(MP.active)st+=`\nルーム ${MP.code} ・ ${mpNet().count()}人`;
       {const S=$('status');if(S._v!==st){S._v=st;S.innerHTML=icoHTML(st);}}
