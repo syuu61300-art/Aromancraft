@@ -444,6 +444,7 @@
     <div class="setrow2"><span>オートダッシュ</span><div class="seg"><button id="s-auto-on" class="small">オン</button><button id="s-auto-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>右上に時刻を表示</span><div class="seg"><button id="s-clock-on" class="small">オン</button><button id="s-clock-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>超軽量モード<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">MODとシェーダーを一時的にすべて止め、描画距離3・解像度をおさえて、見ている方向のチャンクだけ作ります（オフで元どおり）</small></span><div class="seg"><button id="s-lite-on" class="small">オン</button><button id="s-lite-off" class="small">オフ</button></div></div>
+    <div class="setrow2 pc-only"><span>PC超軽量モード<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">パソコン専用。超軽量モードに加えて、パーティクル・雨や雪・空と雲・影・画面の揺れ・手や体の動き・水や溶岩の流れ・メニューのアニメーションをすべて止め、解像度を半分にします（オフで元どおり）</small></span><div class="seg"><button id="s-pclite-on" class="small">オン</button><button id="s-pclite-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>FPS表示<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">右上に1秒あたりの描画回数を表示</small></span><div class="seg"><button id="s-fps-on" class="small">オン</button><button id="s-fps-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>パフォーマンス機能<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">FPS・処理時間のグラフ・描画量・解像度・メモリなどを表示</small></span><div class="seg"><button id="s-perfp-on" class="small">オン</button><button id="s-perfp-off" class="small">オフ</button></div></div>
     <div class="setrow2"><span>夜の明るさ自動調整</span><div class="seg"><button id="s-adapt-on" class="small">オン</button><button id="s-adapt-off" class="small">オフ</button></div></div>
@@ -4590,15 +4591,15 @@ function eyePos(out){
   out[0]=p.pos[0];out[1]=p.pos[1]+(p.eyeH||1.62);out[2]=p.pos[2];
   if(p.sleeping){const h=p.sleeping.head;out[0]=h[0]+0.5;out[1]=h[1]+0.85;out[2]=h[2]+0.5;return out;}
   const amp=p.bobAmp||0;
-  if(camMode===0&&settings.bob&&amp>0.001){
+  if(camMode===0&&settings.bob&&!pcLiteOn()&&amp>0.001){
     // weight shifts slowly from foot to foot: mostly sideways, a soft dip on each step (sin² has no sharp bounce)
     const s=Math.sin(bob*Math.PI),v=-(s*s)*0.014*amp,hz=s*0.042*amp;
     out[1]+=v;out[0]+=Math.cos(p.yaw)*hz;out[2]+=Math.sin(p.yaw)*hz;
   }
-  if(shake>0){out[0]+=(Math.random()-0.5)*shake*0.5;out[1]+=(Math.random()-0.5)*shake*0.5;out[2]+=(Math.random()-0.5)*shake*0.5;}
+  if(shake>0&&!pcLiteOn()){out[0]+=(Math.random()-0.5)*shake*0.5;out[1]+=(Math.random()-0.5)*shake*0.5;out[2]+=(Math.random()-0.5)*shake*0.5;}
   return out;
 }
-function viewRoll(){if(camMode!==0||!settings.bob||state==='title')return 0;return Math.sin(bob*Math.PI)*0.011*(player.bobAmp||0);}
+function viewRoll(){if(camMode!==0||!settings.bob||pcLiteOn()||state==='title')return 0;return Math.sin(bob*Math.PI)*0.011*(player.bobAmp||0);}
 function dirVectors(yaw,pitch,fw,rt,up){
   const cp=Math.cos(pitch);fw[0]=Math.sin(yaw)*cp;fw[1]=Math.sin(pitch);fw[2]=-Math.cos(yaw)*cp;
   rt[0]=Math.cos(yaw);rt[1]=0;rt[2]=Math.sin(yaw);
@@ -7727,7 +7728,7 @@ const pEye=[0,0,0],pFw=[0,0,0],tmpA=[0,0,0],tmpB=[0,0,0];
 let cssW=0,cssH=0,camYaw=0,camPitch=0;
 function resize(){
   // draw at (up to) the screen's real pixel density so the picture is sharp on phones; the Real Mod quality picks the limit
-  const cap=settings.lite?1:typeof realOn==='function'&&realOn()?modQ().dpr:2;
+  const cap=pcLiteOn()?0.5:liteOn()?1:typeof realOn==='function'&&realOn()?modQ().dpr:2;
   const dpr=Math.max(0.5,Math.min(window.devicePixelRatio||1,cap)*(typeof perfDprScale==='function'?perfDprScale():1));
   const w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -7819,9 +7820,9 @@ let equipP=1;
 function buildHand(){
   HAND.reset();if(typeof DUEL!=='undefined'&&DUEL.on&&DUEL.spec){handMesh=uploadMesh(handMesh,HAND,gl.DYNAMIC_DRAW);return;}   // (an empty hand: the old one must not stay on screen)
   const id=heldId(),L=lightAt(player.pos[0],player.pos[1]+1.6,player.pos[2]),sk=L[0],hb=L[1];
-  const p=swingNow(),s1=Math.sin(p*Math.PI),s2=Math.sin(Math.sqrt(p)*Math.PI),s3=Math.sin(p*p*Math.PI);
-  const amp=settings.bob?(player.bobAmp||0):0,bs=Math.sin(bob*Math.PI),bob1=bs*0.026*amp,bob2=bs*bs*0.012*amp;
-  const eq=1-Math.pow(1-clamp(equipP,0,1),3),lift=(1-eq)*0.45;
+  const p=pcLiteOn()?1:swingNow(),s1=Math.sin(p*Math.PI),s2=Math.sin(Math.sqrt(p)*Math.PI),s3=Math.sin(p*p*Math.PI);
+  const amp=settings.bob&&!pcLiteOn()?(player.bobAmp||0):0,bs=Math.sin(bob*Math.PI),bob1=bs*0.026*amp,bob2=bs*bs*0.012*amp;
+  const eq=pcLiteOn()?1:1-Math.pow(1-clamp(equipP,0,1),3),lift=(1-eq)*0.45;
   if(!id){
     // bare hand: a quick forward jab toward the crosshair, then a short downward follow-through
     const st=SKIN_TILES[skinIdx()]||SKIN_TILES[0],arm=st.cu?[st.armOR,st.armOL,st.armT,st.armU,st.armRB,st.armRF]:[st.armS,st.armS,st.armT,st.armU,st.armS,st.armS];
@@ -7892,8 +7893,8 @@ function render(){
   gl.viewport(0,0,canvas.width,canvas.height);
   const aspect=canvas.width/canvas.height;
   setupCamera();
-  const fovT=((state==='play'&&player.sprint&&Math.hypot(player.vel[0],player.vel[2])>5)?settings.fov*1.12:settings.fov)*(1-0.14*bowPull())*(spyglassOn?0.2:1)*zoomFov();
-  fovCur=lerp(fovCur,fovT,0.15);
+  const still=pcLiteOn(),fovT=((state==='play'&&!still&&player.sprint&&Math.hypot(player.vel[0],player.vel[2])>5)?settings.fov*1.12:settings.fov)*(still?1:1-0.14*bowPull())*(spyglassOn?0.2:1)*zoomFov();
+  fovCur=still?fovT:lerp(fovCur,fovT,0.15);
   M4.perspective(proj,fovCur*Math.PI/180,aspect,0.05,1200);
   M4.view(view,eye,fw,rt,up);M4.mul(vp,proj,view);extractPlanes(vp);
   const sky=skyState();
@@ -7903,15 +7904,17 @@ function render(){
   let fogEnd=inLava?3:under?22:blind?7:curDim===1?Math.min(R*16-2,72):R*16-2,fogStart=inLava?0:under?2:fogEnd*0.55,fogCol=inLava?[0.8,0.25,0.02]:under?[0.06,0.18,0.42]:sky.hor;
   if(typeof wpFog==='function'&&state!=='title'){const F=wpFog(fogStart,fogEnd,fogCol,inLava||blind,under);fogStart=F[0];fogEnd=F[1];fogCol=F[2];}   // the world types of the 統合MOD
   view[12]=view[13]=view[14]=0;M4.mul(tmpM,proj,view);M4.invert(skyInv,tmpM);
+  // PC超軽量: no sky picture (clouds, sun, stars cost a lot per pixel): the fog colour fills the background
+  if(pcLiteOn()){gl.clearColor(fogCol[0],fogCol[1],fogCol[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);}else{
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);
   gl.useProgram(progS.p);const us=progS.u;
   gl.uniformMatrix4fv(us.uInvVP,false,skyInv);gl.uniform3fv(us.uSunDir,sunDir);gl.uniform3fv(us.uZenith,sky.zen);gl.uniform3fv(us.uHorizon,sky.hor);
   gl.uniform3fv(us.uCam,eye);gl.uniform1f(us.uDay,sky.day);gl.uniform1f(us.uTime,gameTime);gl.uniform1f(us.uSunset,sky.sunset);gl.uniform1f(us.uCloudY,CLOUD_Y);gl.uniform1f(us.uUnder,under?1:0);gl.uniform1f(us.uDim,skyDim());gl.uniform1f(us.uRain,curDim===0?weather.rain:0);
-  gl.bindVertexArray(skyVAO);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindVertexArray(skyVAO);gl.drawArrays(gl.TRIANGLES,0,3);}
   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
   gl.useProgram(progT.p);const u=progT.u;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlasTex);gl.uniform1i(u.uTex,0);
-  gl.uniformMatrix4fv(u.uVP,false,vp);gl.uniform1f(u.uTime,gameTime);gl.uniform3fv(u.uFogColor,fogCol);gl.uniform2f(u.uFog,fogStart,fogEnd);
+  gl.uniformMatrix4fv(u.uVP,false,vp);gl.uniform1f(u.uTime,pcLiteOn()?0:gameTime);gl.uniform3fv(u.uFogColor,fogCol);gl.uniform2f(u.uFog,fogStart,fogEnd);
   gl.uniform3fv(u.uCam,eye);gl.uniform4fv(u.uDyn,dynLightUniform());gl.uniform1f(u.uDay,sky.dayLight);gl.uniform3fv(u.uSkyTint,sky.tint);gl.uniform1f(u.uAlphaMode,0);
   gl.uniform1f(u.uWaterTile,T.WATER);gl.uniform1f(u.uLavaTile,T.LAVA);
   gl.uniform3fv(u.uSunDir,sunDir);gl.uniform1f(u.uSunAmt,0.85*smooth(0.05,0.6,sky.day));gl.uniform1f(u.uSunset,sky.sunset);gl.uniform1f(u.uMinL,dimMinL());gl.uniform1f(u.uAdapt,updateAdapt(sky));
@@ -9027,7 +9030,8 @@ function syncSettingsUI(){
   seg('s-adapt-on','s-adapt-off','nightAdapt');
   seg('s-clock-on','s-clock-off','showClock');
   seg('s-raw-on','s-raw-off','rawMouse',()=>{MLOOK.rawNo=false;});
-  seg('s-lite-on','s-lite-off','lite',()=>{if(typeof liteApply==='function')liteApply();});seg('s-fps-on','s-fps-off','showFps');seg('s-perfp-on','s-perfp-off','perfPanel');
+  seg('s-lite-on','s-lite-off','lite',()=>{if(typeof liteApply==='function')liteApply();});
+  seg('s-pclite-on','s-pclite-off','pcLite',()=>{if(typeof liteApply==='function')liteApply();});seg('s-fps-on','s-fps-off','showFps');seg('s-perfp-on','s-perfp-off','perfPanel');
   const mcSync=()=>{$('s-mc-dpad').classList.toggle('on',settings.moveCtl!=='stick');$('s-mc-stick').classList.toggle('on',settings.moveCtl==='stick');};mcSync();
   $('s-mc-dpad').onclick=()=>{settings.moveCtl='dpad';saveSettings();mcSync();applyMoveCtl();};
   $('s-mc-stick').onclick=()=>{settings.moveCtl='stick';saveSettings();mcSync();applyMoveCtl();};
@@ -17449,7 +17453,7 @@ XMOD_TICK.push(dt=>{
     else if(DUEL.phase==='fight'){if(!p.dead&&p.hp>0)die('void');}
     else if(DUEL.phase!=='wait'&&DUEL.phase!=='count'&&DUEL.spawn){p.pos=[DUEL.spawn[0],AR.G+5,DUEL.spawn[2]];p.vel=[0,0,0];p.fall=0;}}
   {const rn=M.snow?0.55:M.rain;if(rn&&typeof weather!=='undefined'&&weather.rain>rn)weather.rain=rn;}
-  if(M.fx&&!settings.lite&&curDim===0&&particles.length<700){const f=AR_FX[M.fx];if(f&&Math.random()<dt*f.rate)f.make(p);}
+  if(M.fx&&!liteOn()&&curDim===0&&particles.length<700){const f=AR_FX[M.fx];if(f&&Math.random()<dt*f.rate)f.make(p);}
   if(M.embers&&curDim===0&&Math.random()<dt*16&&particles.length<760){const a=Math.random()*6.283,d=2+Math.random()*20,tile=T.HB_ember;
     if(tile!==undefined)particles.push({x:p.pos[0]+Math.cos(a)*d,y:AR.G+Math.random()*2.5,z:p.pos[2]+Math.sin(a)*d,vx:(Math.random()-0.5)*0.6,vy:0.5+Math.random()*0.9,vz:(Math.random()-0.5)*0.6,
       life:2.2+Math.random()*2,tile,u:0,v:0,s:0.022+Math.random()*0.03,full:true,glow:true,ph:Math.random()*6.283,fn:(q,dt)=>{q.ph+=dt*2.2;q.x+=(q.vx+Math.sin(q.ph)*0.35)*dt;q.y+=q.vy*dt;q.z+=(q.vz+Math.cos(q.ph*0.8)*0.35)*dt;if(q.life<0.8)q.s*=Math.exp(-2*dt);}});}
@@ -18656,12 +18660,29 @@ function skeSetLayer(n){if(!SKE||!SKE.mc||SKE.layer===n)return;cskMCWrite(SKE.mc
 // settings themselves are left alone, so turning it off brings everything back — the sight is 3 chunks, the picture is
 // drawn at 1 pixel per screen pixel (and lower when it gets slow), the hidden-cave / off-screen culling of 軽量化 is on,
 // and only the chunks in front of the camera are made (90_main.js streamChunks).
-function curRD(){return settings.lite?Math.min(settings.rd|0||3,3):settings.rd;}
-{const _x=xmodOn;xmodOn=function(k){if(settings.lite)return false;return _x.apply(this,arguments);};}
-{const _r=realOn;realOn=function(){if(settings.lite)return false;return _r.apply(this,arguments);};}
-{const _p=perfOn;perfOn=function(){if(settings.lite)return true;return _p.apply(this,arguments);};}
-function liteApply(){try{resize();}catch(e){}if(typeof buildXmodRows==='function'&&document.getElementById('modscreen')&&!document.getElementById('modscreen').classList.contains('hidden'))buildXmodRows();
-  if(state!=='title')message(settings.lite?'超軽量モード：MODとシェーダーを止めて軽くしました':'超軽量モードを切りました（MODとシェーダーは元どおり）',2200);}
+// PC超軽量モード (computers only; the row is hidden on phones and tablets): everything of 超軽量 and, on top, nothing that
+// only moves or shines — no particles (block bits, hits, petals, embers…), no rain or snow, no lightning flash, no sky
+// picture (clouds, sun, moon, stars: the fog colour instead), no blob shadows, no camera bob, sway or shake, no change of
+// view angle when sprinting or drawing a bow, a still hand (no swing, no equip), people and animals without walking
+// motion, water and lava without flowing, the title view standing still, no animations in the menus; and the picture
+// drawn at half resolution (sharp pixels). The game itself (fights, damage, weather's effects) is not changed.
+function pcLiteOn(){return!isTouch&&!!settings.pcLite;}
+function liteOn(){return!!settings.lite||pcLiteOn();}
+function curRD(){return liteOn()?Math.min(settings.rd|0||3,3):settings.rd;}
+{const _x=xmodOn;xmodOn=function(k){if(liteOn())return false;return _x.apply(this,arguments);};}
+{const _r=realOn;realOn=function(){if(liteOn())return false;return _r.apply(this,arguments);};}
+{const _p=perfOn;perfOn=function(){if(liteOn())return true;return _p.apply(this,arguments);};}
+{const _rd=render;render=function(){if(pcLiteOn()){particles.length=0;if(typeof weather!=='undefined')weather.flash=0;}return _rd.apply(this,arguments);};}
+{const _w=pushWeather;pushWeather=function(){if(pcLiteOn())return;return _w.apply(this,arguments);};}
+{const _b=buildBlobs;buildBlobs=function(){if(pcLiteOn()){BLOBS.reset();blobMesh=uploadMesh(blobMesh,BLOBS,gl.DYNAMIC_DRAW);return;}return _b.apply(this,arguments);};}
+{const _h=drawHumanoid;drawHumanoid=function(buf,skin,x,y,z,pose){if(pcLiteOn()&&pose){arguments[5]=Object.assign({},pose,{amp:0,walk:0,run:0,kick:0,t:0});}return _h.apply(this,arguments);};}
+{const _m=updateMobs;updateMobs=function(){const r=_m.apply(this,arguments);if(pcLiteOn())for(const m of mobs)m.walkAmp=0;return r;};}
+function pcLiteClass(){document.body.classList.toggle('pclite',pcLiteOn());}
+{const st=document.createElement('style');st.textContent=`body.pclite *,body.pclite *::before,body.pclite *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  body.pclite canvas{image-rendering:pixelated}body.touch .pc-only{display:none!important}`;document.head.appendChild(st);}
+pcLiteClass();
+function liteApply(){pcLiteClass();try{resize();}catch(e){}if(typeof buildXmodRows==='function'&&document.getElementById('modscreen')&&!document.getElementById('modscreen').classList.contains('hidden'))buildXmodRows();
+  if(state!=='title')message(pcLiteOn()?'PC超軽量モード：MOD・シェーダー・演出・動きをすべて止め、解像度を半分にしました':settings.lite?'超軽量モード：MODとシェーダーを止めて軽くしました':'超軽量モードを切りました（MODとシェーダーと演出は元どおり）',2400);}
 // ================================================================ the arrow keys turn the view
 // held longer, they turn faster (a tap is a small, exact turn); the speed follows 視点の感度
 const ARROWLOOK={h:0,v:0};
@@ -18837,7 +18858,7 @@ function streamChunks(px,pz,R,budget){
   // the chunks close round you behind and beside only in spare moments, one at a time, so turning round doesn't find
   // the ground next to you missing and a pile of work to do at once (farther ones still wait until you look that way)
   let vx=0,vz=0,cosG=-2,cosM=-2;
-  if(settings.lite&&state==='play'&&typeof fw!=='undefined'){const h=Math.hypot(fw[0],fw[2]);if(h>0.25){vx=fw[0]/h;vz=fw[2]/h;
+  if(liteOn()&&state==='play'&&typeof fw!=='undefined'){const h=Math.hypot(fw[0],fw[2]);if(h>0.25){vx=fw[0]/h;vz=fw[2]/h;
     const hf=Math.atan(Math.tan((typeof fovCur!=='undefined'?fovCur:70)*Math.PI/360)*(typeof aspect!=='undefined'?aspect:1.6));cosG=Math.cos(Math.min(Math.PI,hf+0.75));cosM=Math.cos(Math.min(Math.PI,hf+0.45));}}
   let behind=null;
   for(let i=0;i<OFFSETS.length;i++){
@@ -18866,7 +18887,7 @@ function frame(now){
   if(!world)return;
   const sky=skyState();
   if(state==='title'){
-    titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=(dayTime+dt/(settings.day*60))%1;
+    if(!pcLiteOn())titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=(dayTime+dt/(settings.day*60))%1;
     streamChunks(titleCam.x,titleCam.z,Math.min(curRD(),5),8);
   }else if(state==='connecting'){
     if(MP.active)mpTick(dt);
@@ -18913,7 +18934,7 @@ function frame(now){
     if(dbgT<=0){dbgT=0.25;
       renderStats();
       const h=(6+dayTime*24)%24,hh=Math.floor(h),mm=Math.floor((h-hh)*60);
-      let st=`${settings.showClock?String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+'  ':''}${settings.lite?'超軽量  ':''}${MODE_JP[curModeName()]}${player.flying&&!specMode?'  [[fly]]':''}${curDim?'  '+DIM_NAMES[curDim]:''}`;
+      let st=`${settings.showClock?String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+'  ':''}${pcLiteOn()?'PC超軽量  ':settings.lite?'超軽量  ':''}${MODE_JP[curModeName()]}${player.flying&&!specMode?'  [[fly]]':''}${curDim?'  '+DIM_NAMES[curDim]:''}`;
       if(gameRules.showCoordinates)$('coords').textContent='XYZ: '+player.pos.map(v=>Math.floor(v)).join(' / ');
       if(MP.active)st+=`\nルーム ${MP.code} ・ ${mpNet().count()}人`;
       {const S=$('status');if(S._v!==st){S._v=st;S.innerHTML=icoHTML(st);}}
