@@ -451,6 +451,7 @@
     <div class="setrow2"><span>クリックで全画面</span><div class="seg"><button id="s-fs-on" class="small">オン</button><button id="s-fs-off" class="small">オフ</button></div></div>
     <div class="setrow"><label for="s-rd">描画距離（チャンク）</label><input id="s-rd" type="range" min="2" max="12" step="1"><output id="o-rd"></output></div>
     <div class="setrow"><label for="s-fov">視野角</label><input id="s-fov" type="range" min="50" max="110" step="1"><output id="o-fov"></output></div>
+    <div class="setrow2"><span>マウスの動き<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">「そのまま」はパソコンの加速を通さず、手の動きどおりに遅れなく視点が動きます</small></span><div class="seg"><button id="s-raw-on" class="small">そのまま</button><button id="s-raw-off" class="small">パソコンの加速あり</button></div></div>
     <div class="setrow"><label for="s-sens">視点の感度</label><input id="s-sens" type="range" min="1" max="20" step="1"><output id="o-sens"></output></div>
     <div class="setrow"><label for="s-btn">ボタンの大きさ</label><input id="s-btn" type="range" min="44" max="96" step="2"><output id="o-btn"></output></div>
     <div class="setrow"><label for="s-vol">音量（全体）</label><input id="s-vol" type="range" min="0" max="100" step="5"><output id="o-vol"></output></div>
@@ -4264,7 +4265,7 @@ function boxVisible(x0,y0,z0,x1,y1,z1,pl){
 const SAVE_KEY='voxelcraft.save.v2',SAVE_V1='voxelcraft.save.v1',SET_KEY='voxelcraft.settings.v1',MP_KEY='voxelcraft.mp.';
 function store(){try{return window.localStorage;}catch(e){return null;}}
 const isTouch=('ontouchstart' in window)||(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
-const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'dpad',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:12,btn:64,name:'',skin:0,peaceful:false};
+const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'dpad',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:12,btn:64,name:'',skin:0,peaceful:false};
 try{const s=store();const j=s&&s.getItem(SET_KEY);if(j)Object.assign(settings,JSON.parse(j));}catch(e){}
 settings.skin=clamp(settings.skin|0,0,5);
 // ---- key bindings (2 keys per action, editable in Settings) ----
@@ -9025,6 +9026,7 @@ function syncSettingsUI(){
   seg('s-aj-on','s-aj-off','autoJump');seg('s-rt-on','s-rt-off','rapidTrigger');
   seg('s-adapt-on','s-adapt-off','nightAdapt');
   seg('s-clock-on','s-clock-off','showClock');
+  seg('s-raw-on','s-raw-off','rawMouse',()=>{MLOOK.rawNo=false;});
   seg('s-lite-on','s-lite-off','lite',()=>{if(typeof liteApply==='function')liteApply();});seg('s-fps-on','s-fps-off','showFps');seg('s-perfp-on','s-perfp-off','perfPanel');
   const mcSync=()=>{$('s-mc-dpad').classList.toggle('on',settings.moveCtl!=='stick');$('s-mc-stick').classList.toggle('on',settings.moveCtl==='stick');};mcSync();
   $('s-mc-dpad').onclick=()=>{settings.moveCtl='dpad';saveSettings();mcSync();applyMoveCtl();};
@@ -9303,7 +9305,7 @@ const LOCK_KEYS=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyF','KeyT','KeyC',
 function onFullscreenChange(){
   if(isFull()){
     try{if(navigator.keyboard&&navigator.keyboard.lock)navigator.keyboard.lock(LOCK_KEYS).catch(()=>{});}catch(e){}
-    if(state==='play'&&lookMode==='lock'&&!isLocked()){try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
+    if(state==='play'&&lookMode==='lock'&&!isLocked()){try{lockCanvas();}catch(e){}}
   }else{try{if(navigator.keyboard&&navigator.keyboard.unlock)navigator.keyboard.unlock();}catch(e){}}
 }
 document.addEventListener('fullscreenchange',onFullscreenChange);document.addEventListener('webkitfullscreenchange',onFullscreenChange);
@@ -9311,15 +9313,27 @@ function requestLock(){
   if(lookMode!=='lock')return;
   if(navigator.userActivation&&!navigator.userActivation.isActive)return;
   lockPending=performance.now();
-  try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(e){onLockError();}
+  try{lockCanvas();}catch(e){onLockError();}
+}
+// ---- the mouse. Locked with raw movement where the browser can (no acceleration from the system: the view follows the
+// hand directly, with less delay, and without the stray jumps some browsers add to accelerated movement); if that
+// isn't supported it locks the ordinary way. A failed raw attempt must not count as "locking doesn't work here".
+const MLOOK={lockT:0,avg:0,rawNo:false,retrying:false,acc:[0,0]};
+function lockCanvas(){
+  const raw=settings.rawMouse!==false&&!MLOOK.rawNo;
+  let r;
+  if(raw){try{r=canvas.requestPointerLock({unadjustedMovement:true});}catch(e){MLOOK.rawNo=true;r=canvas.requestPointerLock();}}
+  else r=canvas.requestPointerLock();
+  if(r&&r.catch)r.catch(err=>{if(raw&&!isLocked()&&err&&(err.name==='NotSupportedError'||err.name==='NotSupported')){MLOOK.rawNo=true;MLOOK.retrying=true;
+    try{const r2=canvas.requestPointerLock();if(r2&&r2.catch)r2.catch(()=>{});}catch(e){}}});
 }
 function onLockError(){
   lockPending=0;
   if(!lockEverWorked){lookMode='drag';message('マウスを固定できない環境のため、ドラッグで視点を動かします',5000);if(state==='paused')resumeGame();}
   else if(state==='play')pauseGame('もう一度「ゲームに戻る」を押してください');
 }
-document.addEventListener('pointerlockchange',()=>{if(isLocked()){lockEverWorked=true;lockPending=0;return;}if(state==='play')pauseGame();});
-document.addEventListener('pointerlockerror',onLockError);
+document.addEventListener('pointerlockchange',()=>{if(isLocked()){lockEverWorked=true;lockPending=0;MLOOK.lockT=performance.now();MLOOK.avg=0;MLOOK.retrying=false;return;}if(state==='play')pauseGame();});
+document.addEventListener('pointerlockerror',()=>{setTimeout(()=>{if(MLOOK.retrying){MLOOK.retrying=false;return;}if(!isLocked())onLockError();},80);});
 
 // ---------------------------------------------------------------- game flow
 function stopActions(){breakHeld=placeHeld=false;mining.active=false;for(const k in keys)keys[k]=false;resetMove();touchIn.mx=touchIn.my=0;touchIn.jump=touchIn.down=false;touchAim=null;}
@@ -9516,7 +9530,7 @@ canvas.addEventListener('mousedown',e=>{
     if(!isLocked()){requestLock();enterFullscreen();return;}
     if(wantFullscreen()){enterFullscreen();return;}
     doAction(e.button);
-  }else{if(wantFullscreen()){enterFullscreen();return;}dragging={x:e.clientX,y:e.clientY,btn:e.button,moved:0,t:performance.now()};}
+  }else{if(wantFullscreen()){enterFullscreen();return;}dragging={x:e.clientX,y:e.clientY,btn:e.button,moved:0,t:performance.now()};MLOOK.acc[0]=MLOOK.acc[1]=0;}
 });
 window.addEventListener('mouseup',e=>{
   if(e.button===0)breakHeld=false;if(e.button===2)placeHeld=false;
@@ -9524,10 +9538,18 @@ window.addEventListener('mouseup',e=>{
 });
 window.addEventListener('mousemove',e=>{
   if(state!=='play')return;const s=settings.sens*0.00042;
-  if(lookMode==='lock'&&isLocked())look(e.movementX*s,e.movementY*s);
+  if(lookMode==='lock'&&isLocked()){
+    // the first moves after locking can carry the jump from where the pointer was; one absurd jump among normal moves is
+    // a browser glitch, not the hand (a real fast flick gets through from its second frame on)
+    if(performance.now()-MLOOK.lockT<60)return;
+    const dx=e.movementX||0,dy=e.movementY||0,m=Math.abs(dx)+Math.abs(dy);
+    if(m>MLOOK.avg*6+500){MLOOK.avg+=(m-MLOOK.avg)*0.5;return;}
+    MLOOK.avg+=(m-MLOOK.avg)*0.25;look(dx*s,dy*s);}
   else if(lookMode==='drag'&&dragging){const dx=e.clientX-dragging.x,dy=e.clientY-dragging.y;dragging.moved+=Math.abs(dx)+Math.abs(dy);dragging.x=e.clientX;dragging.y=e.clientY;
-    if(dragging.moved>6)look(dx*s*2.2,dy*s*2.2);else if(performance.now()-dragging.t>250&&dragging.btn===0&&!breakHeld)doAction(0);}
-});
+    // the little movement before a drag counts as a drag is kept, and the view catches up with it at once
+    if(dragging.moved>6){look((dx+MLOOK.acc[0])*s*2.2,(dy+MLOOK.acc[1])*s*2.2);MLOOK.acc[0]=MLOOK.acc[1]=0;}
+    else{MLOOK.acc[0]+=dx;MLOOK.acc[1]+=dy;if(performance.now()-dragging.t>250&&dragging.btn===0&&!breakHeld)doAction(0);}}
+},{passive:true});
 // drag-look mode: a still press held for a moment acts like holding the button (break / eat)
 function dragHoldTick(){if(!dragging||dragging.moved>6||performance.now()-dragging.t<250)return;
   if(dragging.btn===0&&!breakHeld)doAction(0);else if(dragging.btn===2&&!placeHeld)doAction(2);}
@@ -18774,23 +18796,35 @@ if(typeof MODE_JP!=='undefined'){const sp=MODE_JP.spectator;Object.definePropert
 // ---------------------------------------------------------------- chunk streaming
 const OFFSETS=[];for(let dz=-16;dz<=16;dz++)for(let dx=-16;dx<=16;dx++)OFFSETS.push([dx,dz,Math.hypot(dx,dz)]);OFFSETS.sort((a,b)=>a[2]-b[2]);
 let frameCount=0;
+// Making and meshing chunks happens a few at a time per frame, inside a time budget. A chunk is not started when the
+// time left can't hold one (a running estimate of what one costs), so a frame never runs long because the last job
+// began just before the budget ran out: that was what made the view stutter while walking or turning.
+const STREAM={cost:4,bgT:0};
 function streamChunks(px,pz,R,budget){
   const t0=performance.now(),pcx=Math.floor(px/16),pcz=Math.floor(pz/16);
   for(const c of world.urgent){if(c.dirty&&world.chunks.has(ckey(c.cx,c.cz))&&neighborsReady(c))meshChunk(c);}
   world.urgent.clear();
-  // 超軽量モード: only what lies in front of the camera is made (a margin to each side, and always the chunks right round you)
+  let jobs=0;
+  const job=f=>{const t=performance.now();f();STREAM.cost+=(Math.min(40,performance.now()-t)-STREAM.cost)*0.15;jobs++;};
+  const room=()=>{const el=performance.now()-t0;return el<budget&&(jobs===0||el+STREAM.cost<=budget*1.15);};
+  // 超軽量モード: what lies in front of the camera first (a margin to each side, and always the chunks right round you);
+  // the chunks close round you behind and beside only in spare moments, one at a time, so turning round doesn't find
+  // the ground next to you missing and a pile of work to do at once (farther ones still wait until you look that way)
   let vx=0,vz=0,cosG=-2,cosM=-2;
   if(settings.lite&&state==='play'&&typeof fw!=='undefined'){const h=Math.hypot(fw[0],fw[2]);if(h>0.25){vx=fw[0]/h;vz=fw[2]/h;
     const hf=Math.atan(Math.tan((typeof fovCur!=='undefined'?fovCur:70)*Math.PI/360)*(typeof aspect!=='undefined'?aspect:1.6));cosG=Math.cos(Math.min(Math.PI,hf+0.75));cosM=Math.cos(Math.min(Math.PI,hf+0.45));}}
+  let behind=null;
   for(let i=0;i<OFFSETS.length;i++){
     const o=OFFSETS[i];if(o[2]>R+2)break;
-    if(performance.now()-t0>budget)break;
+    if(!room())break;
     let inView=true,inMesh=true;if(cosG>-2&&o[2]>1.5){const d=(o[0]*vx+o[1]*vz)/o[2];inView=d>=cosG;inMesh=d>=cosM;}
-    if(!inView)continue;
     const cx=pcx+o[0],cz=pcz+o[1];let c=world.getChunk(cx,cz);
-    if(!c){c=world.createChunk(cx,cz);onChunkCreated(c);continue;}
-    if(inMesh&&o[2]<=R+0.5&&c.dirty&&neighborsReady(c))meshChunk(c);
+    if(!inView||!inMesh){if(!behind&&o[2]<=2.3&&(!c||(o[2]<=R+0.5&&c.dirty&&neighborsReady(c))))behind=[cx,cz,o[2]];if(!inView)continue;}
+    if(!c){job(()=>{c=world.createChunk(cx,cz);onChunkCreated(c);});continue;}
+    if(inMesh&&o[2]<=R+0.5&&c.dirty&&neighborsReady(c))job(()=>meshChunk(c));
   }
+  if(behind&&!jobs&&(STREAM.bgT=(STREAM.bgT+1)%3)===0&&room()){const[cx,cz,d]=behind;let c=world.getChunk(cx,cz);
+    if(!c)job(()=>{c=world.createChunk(cx,cz);onChunkCreated(c);});else if(d<=R+0.5&&c.dirty&&neighborsReady(c))job(()=>meshChunk(c));}
   if(++frameCount%60===0){
     for(const[k,c]of world.chunks){if(Math.max(Math.abs(c.cx-pcx),Math.abs(c.cz-pcz))>R+3){freeMesh(c.solid);freeMesh(c.water);world.chunks.delete(k);}}
   }
@@ -18846,7 +18880,7 @@ function frame(now){
     }else{mining.active=false;if(eating.on)stopEating();if(charge.on&&state!=='paused')stopCharge();}
     if(world&&state!=='title'&&state!=='loading'){tickItems5(dt);tickMods(dt);}else if(typeof tickMods==='function')tickMods(dt);
     if(state==='container'){ctRefresh-=dt;if(ctRefresh<=0){ctRefresh=0.25;if(ctKind==='furnace'||ctKind==='brew')refreshContainer();}}
-    streamChunks(player.pos[0],player.pos[2],curRD(),state==='play'?6:4);
+    streamChunks(player.pos[0],player.pos[2],curRD(),state==='play'?5:4);
     mpTick(dt);
     if(now-lastSave>15000){lastSave=now;saveGame();}
     dbgT-=dt;
