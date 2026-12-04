@@ -9318,7 +9318,7 @@ function requestLock(){
 // ---- the mouse. Locked with raw movement where the browser can (no acceleration from the system: the view follows the
 // hand directly, with less delay, and without the stray jumps some browsers add to accelerated movement); if that
 // isn't supported it locks the ordinary way. A failed raw attempt must not count as "locking doesn't work here".
-const MLOOK={lockT:0,avg:0,rawNo:false,retrying:false,acc:[0,0]};
+const MLOOK={lockT:0,avg:0,rawNo:false,retrying:false,acc:[0,0],hist:[],typ:0,dropT:-1e9,fixed:0};
 function lockCanvas(){
   const raw=settings.rawMouse!==false&&!MLOOK.rawNo;
   let r;
@@ -9332,7 +9332,7 @@ function onLockError(){
   if(!lockEverWorked){lookMode='drag';message('マウスを固定できない環境のため、ドラッグで視点を動かします',5000);if(state==='paused')resumeGame();}
   else if(state==='play')pauseGame('もう一度「ゲームに戻る」を押してください');
 }
-document.addEventListener('pointerlockchange',()=>{if(isLocked()){lockEverWorked=true;lockPending=0;MLOOK.lockT=performance.now();MLOOK.avg=0;MLOOK.retrying=false;return;}if(state==='play')pauseGame();});
+document.addEventListener('pointerlockchange',()=>{if(isLocked()){lockEverWorked=true;lockPending=0;MLOOK.lockT=performance.now();MLOOK.avg=0;MLOOK.retrying=false;MLOOK.hist.length=0;MLOOK.typ=0;return;}if(state==='play')pauseGame();});
 document.addEventListener('pointerlockerror',()=>{setTimeout(()=>{if(MLOOK.retrying){MLOOK.retrying=false;return;}if(!isLocked())onLockError();},80);});
 
 // ---------------------------------------------------------------- game flow
@@ -9536,15 +9536,41 @@ window.addEventListener('mouseup',e=>{
   if(e.button===0)breakHeld=false;if(e.button===2)placeHeld=false;
   if(dragging&&state==='play'){if(dragging.moved<6&&performance.now()-dragging.t<250)doAction(e.button);if(e.button===0)setTimeout(()=>{breakHeld=false;},mode==='survival'?0:0);breakHeld=placeHeld=false;}dragging=null;
 });
+// ---- the view snapping back. While the mouse is locked, the browser keeps the hidden pointer from reaching the edge of
+// the screen by quietly moving it back to the middle now and then. Some browsers (on some systems, in some frames)
+// report that move as if the hand had moved: one movement that undoes everything moved since the last time — about a
+// second of turning — so the view jumps back to where it was a second ago, and turning sideways (which reaches the edge
+// first) hardly gets anywhere. Such a movement is recognised and dropped: it is big, many times the usual step, points
+// back against the recent movement, and lands almost exactly where the view was some time (0.15–3 s) before. A real
+// hand never does that within a single step: a fast flick back builds up over several steps, and even if its first
+// step is taken for a jump, the next ones (within 0.12 s) always get through.
+function mlookAccept(dx,dy,now){
+  const m=Math.hypot(dx,dy),H=MLOOK.hist;
+  if(m>=100&&m>10*MLOOK.typ+20&&now-MLOOK.dropT>120){let sx=0,sy=0;
+    for(let i=H.length-1;i>=0;i--){const h=H[i];sx+=h[1];sy+=h[2];const span=now-h[0];if(span>3000)break;
+      if(span>=150&&dx*sx+dy*sy<0&&Math.hypot(dx+sx,dy+sy)<=0.35*m+2*MLOOK.typ+4){MLOOK.dropT=now;MLOOK.fixed++;H.length=0;return false;}}}
+  MLOOK.typ+=(m-MLOOK.typ)*0.1;H.push([now,dx,dy]);
+  while(H.length&&(H.length>400||now-H[0][0]>3000))H.shift();
+  return true;}
+function mlookMove(e){
+  if(state!=='play'||lookMode!=='lock'||!isLocked())return;const s=settings.sens*0.00042,now=performance.now();
+  // the first moves after locking can carry the jump from where the pointer was
+  if(now-MLOOK.lockT<60)return;
+  // the separate steps that went into this one (a fast mouse reports many per frame); used when they add up to it
+  let list=null;if(e.getCoalescedEvents){try{const L=e.getCoalescedEvents();if(L&&L.length>1){let sx=0,sy=0;for(const c of L){sx+=c.movementX||0;sy+=c.movementY||0;}
+    if(Math.abs(sx-(e.movementX||0))<=1&&Math.abs(sy-(e.movementY||0))<=1)list=L;}}catch(err){}}
+  let ax=0,ay=0;
+  for(const c of list||[e]){const dx=c.movementX||0,dy=c.movementY||0,ts=list&&c.timeStamp,t=ts&&ts<=now+50&&ts>now-2000?ts:now,m=Math.abs(dx)+Math.abs(dy);
+    // one absurd jump among normal moves is a glitch too (a real fast flick gets through from its second step on)
+    if(m>MLOOK.avg*6+500){MLOOK.avg+=(m-MLOOK.avg)*0.5;continue;}
+    MLOOK.avg+=(m-MLOOK.avg)*0.25;
+    if(!mlookAccept(dx,dy,t))continue;
+    ax+=dx;ay+=dy;}
+  if(ax||ay)look(ax*s,ay*s);}
+if(window.PointerEvent)window.addEventListener('pointermove',e=>{if(e.pointerType&&e.pointerType!=='mouse')return;mlookMove(e);},{passive:true});
 window.addEventListener('mousemove',e=>{
   if(state!=='play')return;const s=settings.sens*0.00042;
-  if(lookMode==='lock'&&isLocked()){
-    // the first moves after locking can carry the jump from where the pointer was; one absurd jump among normal moves is
-    // a browser glitch, not the hand (a real fast flick gets through from its second frame on)
-    if(performance.now()-MLOOK.lockT<60)return;
-    const dx=e.movementX||0,dy=e.movementY||0,m=Math.abs(dx)+Math.abs(dy);
-    if(m>MLOOK.avg*6+500){MLOOK.avg+=(m-MLOOK.avg)*0.5;return;}
-    MLOOK.avg+=(m-MLOOK.avg)*0.25;look(dx*s,dy*s);}
+  if(lookMode==='lock'&&isLocked()){if(!window.PointerEvent)mlookMove(e);}
   else if(lookMode==='drag'&&dragging){const dx=e.clientX-dragging.x,dy=e.clientY-dragging.y;dragging.moved+=Math.abs(dx)+Math.abs(dy);dragging.x=e.clientX;dragging.y=e.clientY;
     // the little movement before a drag counts as a drag is kept, and the view catches up with it at once
     if(dragging.moved>6){look((dx+MLOOK.acc[0])*s*2.2,(dy+MLOOK.acc[1])*s*2.2);MLOOK.acc[0]=MLOOK.acc[1]=0;}
@@ -18893,7 +18919,7 @@ function frame(now){
       {const S=$('status');if(S._v!==st){S._v=st;S.innerHTML=icoHTML(st);}}
       if(!$('debug').classList.contains('hidden')){
         const bb=world.biomeAt(Math.floor(player.pos[0]),Math.floor(player.pos[2]));
-        $('debug').textContent=`FPS ${fps}\nXYZ ${player.pos[0].toFixed(1)} / ${player.pos[1].toFixed(1)} / ${player.pos[2].toFixed(1)}  ${DIM_NAMES[curDim]}\nチャンク ${Math.floor(player.pos[0])>>4}, ${Math.floor(player.pos[2])>>4}  読込 ${world.chunks.size}  描画 ${drawnChunks}\nバイオーム ${world.biomeName(bb)}  シード ${world.seed}  天気 ${weather.kind}\nモブ ${mobs.length}  アイテム ${items.length}\n視線 ${target?(target.ent?target.ent.type:BLOCKS[target.id].name+' ('+target.x+','+target.y+','+target.z+')'):'—'}`;
+        $('debug').textContent=`FPS ${fps}\nXYZ ${player.pos[0].toFixed(1)} / ${player.pos[1].toFixed(1)} / ${player.pos[2].toFixed(1)}  ${DIM_NAMES[curDim]}\nチャンク ${Math.floor(player.pos[0])>>4}, ${Math.floor(player.pos[2])>>4}  読込 ${world.chunks.size}  描画 ${drawnChunks}\nバイオーム ${world.biomeName(bb)}  シード ${world.seed}  天気 ${weather.kind}\nモブ ${mobs.length}  アイテム ${items.length}\n視線 ${target?(target.ent?target.ent.type:BLOCKS[target.id].name+' ('+target.x+','+target.y+','+target.z+')'):'—'}${typeof MLOOK!=='undefined'&&MLOOK.fixed?'\n視点の戻りを補正 '+MLOOK.fixed+'回':''}`;
       }
     }
   }
