@@ -405,6 +405,16 @@
   </div>
 </div>
 
+<div id="mpname" class="screen dim hidden">
+  <div class="dialog">
+    <h2>表示名</h2>
+    <p class="note">マルチプレイでほかの人に見える名前を決めてください。<br>一度決めると、次からは入力しないでマルチプレイに進めます。</p>
+    <div class="setrow2"><label for="mpn-input">表示名</label><input id="mpn-input" type="text" maxlength="16" autocomplete="off" placeholder="16文字まで"></div>
+    <p class="note" id="mpn-status"></p>
+    <div class="actions"><button id="mpn-back" class="small">戻る</button><button id="mpn-ok">決定</button></div>
+  </div>
+</div>
+
 <div id="character" class="screen dim hidden">
   <div class="dialog">
     <h2>キャラクター</h2>
@@ -9018,7 +9028,7 @@ function renderHotbar(){
 function selectSlot(i){if((i+9)%9!==sel){sfx.tick();equipP=0;stopEating();stopCharge();}sel=(i+9)%9;mining.active=false;renderHotbar();const s=inv[sel];if(s)toast(itemName(s.id));if(typeof renderCreativeHot==='function')renderCreativeHot();}
 
 // ---------------------------------------------------------------- screens
-const SCREENS=['title','newworld','worlds','multi','character','loading','pause','death','settings','help','inventory','container','keybinds','modlock','modscreen','cmdscreen'];
+const SCREENS=['title','newworld','worlds','multi','mpname','character','loading','pause','death','settings','help','inventory','container','keybinds','modlock','modscreen','cmdscreen'];
 function showScreen(name){for(const s of SCREENS)$(s).classList.toggle('hidden',s!==name);}
 let returnTo='title';
 function openDialog(id,from){returnTo=from;if(id==='settings')syncSettingsUI();if(id==='character')buildChars();showScreen(id);}
@@ -9046,7 +9056,7 @@ function syncSettingsUI(){
   $('s-bob-on').onclick=()=>{settings.bob=true;saveSettings();bobSync();};$('s-bob-off').onclick=()=>{settings.bob=false;saveSettings();bobSync();};
   const fsSync=()=>{$('s-fs-on').classList.toggle('on',settings.fs);$('s-fs-off').classList.toggle('on',!settings.fs);};fsSync();
   $('s-fs-on').onclick=()=>{settings.fs=true;fsBlocked=false;saveSettings();fsSync();};$('s-fs-off').onclick=()=>{settings.fs=false;saveSettings();fsSync();};
-  $('s-name').value=settings.name;$('s-name').oninput=()=>{settings.name=cleanName($('s-name').value,true);saveSettings();};
+  $('s-name').value=settings.name;$('s-name').oninput=()=>{settings.name=cleanName($('s-name').value,true);settings.nameOk=!!settings.name;saveSettings();};
 }
 function cleanName(s,allowEmpty){s=String(s||'').replace(/[\u0000-\u001f\u007f-\u009f<>​-‏‪-‮⁦-⁩]/g,'').trim().slice(0,16);return s||(allowEmpty?'':'プレイヤー');}
 function myName(){if(!settings.name){settings.name='プレイヤー'+(100+Math.floor(Math.random()*900));saveSettings();}return settings.name;}
@@ -9759,7 +9769,7 @@ $('nw-surv').onclick=()=>{nwMode='survival';syncNewWorldUI();};$('nw-crea').oncl
 $('nw-mob-on').onclick=()=>{nwPeaceful=false;syncNewWorldUI();};$('nw-mob-off').onclick=()=>{nwPeaceful=true;syncNewWorldUI();};
 $('nw-back').onclick=()=>showScreen('title');$('nw-go').onclick=startNewWorld;
 $('seed').addEventListener('keydown',e=>{if(e.key==='Enter')startNewWorld();});
-$('btn-multi').onclick=()=>{if(typeof openMulti==='function')openMulti();};
+$('btn-multi').onclick=()=>{if(typeof openMultiNamed==='function')openMultiNamed();else if(typeof openMulti==='function')openMulti();};
 $('btn-char').onclick=()=>openDialog('character','title');
 $('btn-settings').onclick=()=>openDialog('settings','title');
 $('btn-help').onclick=()=>openDialog('help','title');
@@ -10392,7 +10402,29 @@ function openMulti(){
 }
 $('mp-k-peer').onclick=()=>setKind('peer');$('mp-k-room').onclick=()=>setKind('room');
 $('mp-back').onclick=()=>showScreen('title');
-$('mp-name').oninput=()=>{settings.name=cleanName($('mp-name').value,true);saveSettings();};
+$('mp-name').oninput=()=>{settings.name=cleanName($('mp-name').value,true);settings.nameOk=!!settings.name;saveSettings();};
+// ---- 表示名: the first time マルチプレイ is pressed, a name has to be written before going on.
+// It is kept in the settings (localStorage), and from then on マルチプレイ opens straight away.
+// It can still be changed later in the ニックネーム box on the multiplayer screen, or in 設定.
+function mpNameDecided(){return!!(settings.nameOk&&cleanName(settings.name,true));}
+function openMultiNamed(){
+  if(mpNameDecided()){openMulti();return;}
+  const cur=cleanName(settings.name,true);
+  // a name the game made up by itself (プレイヤー123) is not shown: the player writes their own
+  $('mpn-input').value=/^プレイヤー\d{3}$/.test(cur)?'':cur;$('mpn-status').textContent='';
+  showScreen('mpname');setTimeout(()=>{try{$('mpn-input').focus();}catch(e){}},50);
+}
+function mpNameSubmit(){
+  const n=cleanName($('mpn-input').value,true);
+  if(!n){$('mpn-status').textContent='名前を入力してください';$('mpn-input').focus();return;}
+  settings.name=n;settings.nameOk=true;saveSettings();openMulti();
+}
+$('mpn-ok').onclick=mpNameSubmit;
+$('mpn-back').onclick=()=>showScreen('title');
+$('mpn-input').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();mpNameSubmit();}else if(e.key==='Escape'){showScreen('title');}});
+$('mpn-input').oninput=()=>{if(cleanName($('mpn-input').value,true))$('mpn-status').textContent='';};
+// the ニックネーム box on the multiplayer screen can't be left empty either
+function mpNameFieldOk(){if(cleanName($('mp-name').value,true))return true;$('mp-status').textContent='ニックネームを入力してください';$('mp-name').focus();return false;}
 async function startHosting(fromPause){
   const net=mpNet();wireNet(net);
   // a world keeps its room code, so friends can come back to the same world from マイワールド
@@ -10419,6 +10451,7 @@ $('mp-host').onclick=async()=>{
   addChat('','ルームコード: '+MP.code+'（友だちに伝えてください）',true);
 };
 $('mp-join').onclick=async()=>{
+  if(!mpNameFieldOk())return;
   initAudio();settings.name=cleanName($('mp-name').value);saveSettings();
   const code=$('mp-code').value.normalize('NFKC').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(code.length<3){$('mp-status').textContent='ルームコード（数字3けた）を入れてください';return;}
@@ -12114,6 +12147,7 @@ XMOD_TICK.push(dt=>{
 });
 // ================================================================ the buttons, under "ルームを作る"
 async function duelOpenRoom(dmode,btn){
+  if(typeof mpNameFieldOk==='function'&&!mpNameFieldOk())return;
   initAudio();settings.name=cleanName($('mp-name').value);saveSettings();
   const ffa=dmode==='ffa';$('mp-status').textContent=(ffa?'個人戦':'1v1')+'ルームを準備中…';btn.disabled=true;
   curWorldId=null;newWorld((Math.random()*2147483647)|0);world.arena=true;duelSetup(true,dmode);
@@ -17626,7 +17660,7 @@ async function mpxHostAt(o){
   const ok=await startHosting(false);
   if(ok)addChat('','ルームコード: '+MP.code+'（友だちに伝えてください）',true);
   else addChat('','ルームを開けませんでした：'+($('mp-status').textContent||''),true);}
-$('mp-host').onclick=()=>{settings.name=cleanName($('mp-name').value);saveSettings();mpxHostScreen();};
+$('mp-host').onclick=()=>{if(!mpNameFieldOk())return;settings.name=cleanName($('mp-name').value);saveSettings();mpxHostScreen();};
 
 // ================================================================ フレンド
 // Everyone has a 6-digit friend code. Send yours to a friend; they send a request (申請) with it, you approve (承認), and
