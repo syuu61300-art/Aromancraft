@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>アロマンクラフト</title>
+<link rel="icon" type="image/png" sizes="64x64" href="%ICON64%">
+<link rel="apple-touch-icon" sizes="180x180" href="%ICON180%">
+<meta name="apple-mobile-web-app-title" content="Aroman">
+<meta name="application-name" content="Aroman">
+<meta name="theme-color" content="#3f7fe0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<style>
+  /* アロマン細字 (AromanThin): the game's own thin pixel font — DotGothic16's dot patterns redrawn on a grid twice as fine
+     so every stroke is half as thick (tools/make_font.py; SIL Open Font License 1.1, its full text inside the font).
+     Characters it lacks (rare ones in names, say) come from DotGothic16. The hair-thin outline keeps small text clear. */
+  @font-face{font-family:'AromanThin';src:url(data:font/woff2;base64,%FONT_THIN%) format('woff2');font-display:block}
+  :root{--ui-font:'AromanThin','DotGothic16','Hiragino Kaku Gothic ProN','Noto Sans JP',monospace;--btn:#7a7a7a;--btn-hi:#9a9a9a;--btn-lo:#3c3c3c;--ink:#f2f2f2;--tb:64px;--slot:50px}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d1020;color:var(--ink);font-family:var(--ui-font);-webkit-text-stroke:.2px currentColor;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+  canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .hidden{display:none!important}
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:20;padding:16px;overflow:auto}
+  .dim{background:rgba(8,10,20,.6)}
+  button{font-family:var(--ui-font);font-size:17px;color:var(--ink);background:var(--btn);border:none;cursor:pointer;padding:10px 18px;min-width:240px;text-shadow:2px 2px 0 rgba(0,0,0,.55);
+    box-shadow:inset 3px 3px 0 var(--btn-hi),inset -3px -3px 0 var(--btn-lo),0 0 0 2px #111}
+  button:hover{background:#8a8fb0;box-shadow:inset 3px 3px 0 #b7bbd8,inset -3px -3px 0 #4a4e68,0 0 0 2px #fff}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:default}
+  button.small{min-width:0;font-size:15px;padding:8px 12px}
+  button.on{background:#5f8a3c;box-shadow:inset 3px 3px 0 #8fc060,inset -3px -3px 0 #3a5a22,0 0 0 2px #fff}
+  input[type=text]{font-family:var(--ui-font);font-size:16px;background:#111;color:#eee;border:2px solid #9a9a9a;padding:9px 10px;width:100%;outline:none;user-select:text;-webkit-user-select:text}
+  input[type=text]:focus{border-color:#fff}
+  #title{background:linear-gradient(180deg,rgba(10,14,30,.15),rgba(10,14,30,.55))}
+  .modlink{position:absolute;right:10px;bottom:8px;width:auto!important;min-width:0!important;padding:3px 9px!important;margin:0!important;font-size:12px!important;height:auto!important;
+    background:rgba(0,0,0,.28)!important;border:1px solid rgba(255,255,255,.28)!important;color:rgba(255,255,255,.75)!important;border-radius:4px;box-shadow:none!important;letter-spacing:1px}
+  .modlink:hover{color:#fff!important;border-color:rgba(255,255,255,.6)!important}
+  #mod-badge{position:absolute;right:62px;bottom:9px;font-size:12px;font-weight:bold;color:#c9ff9c;background:rgba(40,90,30,.55);border:1px solid #8fd06a;border-radius:4px;padding:2px 8px;letter-spacing:1px;text-shadow:1px 1px 0 #000}
+  .worlds-dlg{width:min(760px,96vw);max-height:92vh;display:flex;flex-direction:column}
+  .wlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));grid-auto-rows:max-content;align-content:start;gap:12px;overflow:auto;padding:4px 2px 8px;min-height:120px;max-height:62vh;flex:1 1 auto}
+  .wcard{position:relative;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.18);border-radius:6px;overflow:hidden;cursor:pointer;transition:border-color .12s,transform .12s}
+  .wcard:hover{border-color:#9fd06a;transform:translateY(-2px)}
+  .wthumb{position:relative;aspect-ratio:16/9;background:linear-gradient(180deg,#6fa8ef 0 52%,#79b24f 52% 60%,#7b5a3a 60% 100%);background-size:cover;background-position:center;image-rendering:auto}
+  .wfriend{position:absolute;right:6px;bottom:6px;font-size:12px;font-weight:bold;color:#fff;background:rgba(40,110,200,.88);border:1px solid #bfe0ff;border-radius:3px;padding:2px 7px;letter-spacing:1px;text-shadow:1px 1px 0 #0b2a50}
+  .wmode{position:absolute;left:6px;top:6px;font-size:11px;color:#fff;background:rgba(0,0,0,.55);border-radius:3px;padding:1px 6px}
+  .winfo{padding:7px 9px 9px}
+  .wname{font-size:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:34px}
+  .wmeta{font-size:12px;color:#c9d2bf;margin-top:2px}
+  .wdel{position:absolute;right:6px;bottom:8px;width:30px!important;min-width:0!important;height:28px!important;padding:0!important;margin:0!important;font-size:14px!important}
+  .wconfirm{position:absolute;inset:0;background:rgba(10,12,16,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;text-align:center;font-size:14px;color:#fff}
+  .wconfirm .row{display:flex;gap:8px}.wconfirm button{width:auto!important;min-width:84px;margin:0!important}
+  .wempty{grid-column:1/-1;text-align:center;color:#c9d2bf;padding:30px 0}
+  .modlock{width:min(360px,92vw);text-align:center}
+  .modlock input{width:100%;box-sizing:border-box;font-size:20px;padding:10px;text-align:center;letter-spacing:4px;margin:6px 0}
+  #mod-err{color:#ff9a8a;min-height:1.3em;margin:4px 0}
+  .shake{animation:shake .38s}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+  #modscreen{align-items:flex-end;background:linear-gradient(90deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.45))}
+  .modpanel{width:min(430px,94vw);max-height:92vh;overflow:auto;background:rgba(14,18,26,.72)!important;backdrop-filter:blur(3px)}
+  .modhead{display:flex;align-items:center;gap:10px;justify-content:flex-start}.modhead h2{margin:0}
+  .modtag{font-size:11px;font-weight:bold;letter-spacing:2px;color:#10200a;background:#9fe070;border-radius:3px;padding:2px 6px}
+  .modpanel .setrow2{grid-template-columns:120px 1fr;margin:8px 0}
+  #modflash{position:fixed;inset:0;z-index:60;pointer-events:none;background:radial-gradient(circle,rgba(255,255,240,.95),rgba(170,230,140,.55));opacity:0}
+  #modflash.go{animation:modflash .9s ease-out}
+  @keyframes modflash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+  .logo{font-size:clamp(38px,9vw,88px);letter-spacing:.06em;line-height:1;color:#eef3e6;text-align:center;
+    text-shadow:0 2px 0 #6f8f4a,0 4px 0 #4f6a33,0 6px 0 #7a5537,0 8px 0 #5a3d27,0 14px 12px rgba(0,0,0,.5)}
+  /* every letter of the logo in a box of the same width, centred in it and on one baseline, so none sits off */
+  .logo span{display:inline-block;width:1.06em;text-align:center;vertical-align:baseline;letter-spacing:0}
+  .subtitle{font-size:clamp(14px,2.4vw,19px);color:#ffe9a6;text-shadow:2px 2px 0 #3b2c00;margin:10px 0 12px}
+  .panel{display:flex;flex-direction:column;gap:9px;align-items:stretch;width:min(420px,92vw)}
+  .panel button{min-width:0;width:100%}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  .note{font-size:13px;color:#cfd3e6;text-align:center;line-height:1.6;text-shadow:1px 1px 0 #000}
+  .foot{position:fixed;bottom:8px;left:0;right:0;text-align:center;font-size:12px;color:#c8cbe0;opacity:.8;text-shadow:1px 1px 0 #000}
+  .dialog{background:rgba(20,22,34,.94);border:3px solid #9a9a9a;box-shadow:0 0 0 3px #111,0 20px 50px rgba(0,0,0,.5);padding:20px 22px;width:min(580px,95vw);max-height:92vh;overflow:auto}
+  .dialog h2{margin:0 0 14px;font-weight:normal;font-size:24px;text-align:center}
+  .dialog h3{margin:16px 0 8px;font-weight:normal;font-size:17px;color:#ffe9a6}
+  .setrow{display:grid;grid-template-columns:1fr 160px 56px;align-items:center;gap:10px;margin:11px 0;font-size:16px}
+  .setrow input[type=range]{width:100%;accent-color:#9fd06a}
+  .setrow output{text-align:right;color:#ffe9a6}
+  .setrow2{display:grid;grid-template-columns:140px 1fr;align-items:center;gap:10px;margin:11px 0;font-size:16px}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:15px;line-height:1.5}
+  .keys kbd{font-family:var(--ui-font);background:#3a3d52;border:2px solid #777;padding:0 7px;color:#fff;white-space:nowrap;display:inline-block}
+  .dialog .actions{display:flex;justify-content:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .dialog .actions button{min-width:140px}
+  .seg{display:flex;gap:8px}.seg button{flex:1;min-width:0}
+  .kb-list{display:grid;grid-template-columns:1fr 118px 118px;gap:6px 10px;align-items:center;font-size:15px}
+  .kb-list button{min-width:0;font-size:14px;padding:6px 6px}
+  .kb-list button.wait{background:#b8902c;box-shadow:inset 3px 3px 0 #e0bd5a,inset -3px -3px 0 #6e5310,0 0 0 2px #fff}
+  #pause h2,#death h2{font-weight:normal;font-size:30px;margin:0 0 8px;text-shadow:3px 3px 0 #000}
+  #pause .panel{width:min(360px,90vw)}
+  #death{background:rgba(120,10,10,.55)}
+  #loading{background:#20170f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='%23574030'/%3E%3Crect x='0' y='0' width='32' height='32' fill='%235f4634'/%3E%3Crect x='32' y='32' width='32' height='32' fill='%23523b2c'/%3E%3C/svg%3E")}
+  .ltext{font-size:22px;text-shadow:2px 2px 0 #000;text-align:center}
+  .bar{width:min(420px,80vw);height:16px;background:#222;border:2px solid #aaa}
+  .bar i{display:block;height:100%;width:0;background:#7fc24a;transition:width .15s}
+  .overlay{position:fixed;inset:0;pointer-events:none;z-index:5}
+  #water-overlay{background:rgba(30,70,170,.35)}#lava-overlay{background:rgba(230,80,10,.6)}
+  #hurt-overlay{background:radial-gradient(ellipse at center,rgba(200,0,0,0) 40%,rgba(200,0,0,.9));opacity:0;transition:opacity .1s}
+  #nameplates{position:fixed;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+  .np{position:absolute;transform:translate(-50%,-100%);background:rgba(0,0,0,.45);color:#fff;font-size:14px;padding:1px 6px 2px;white-space:nowrap;text-shadow:1px 1px 0 #000}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+  #crosshair{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%);mix-blend-mode:difference}
+  #crosshair::before,#crosshair::after{content:"";position:absolute;background:#fff}
+  #crosshair::before{left:10px;top:0;width:2px;height:22px}#crosshair::after{top:10px;left:0;height:2px;width:22px}
+  #bottom{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+  #stats{display:flex;justify-content:space-between;align-items:flex-end;width:calc(var(--slot)*9 + 10px);margin-bottom:3px;min-height:4px}
+  #hearts .abs{margin-bottom:1px}
+  #stats .ic{width:calc(var(--slot)*0.36);height:calc(var(--slot)*0.36);image-rendering:pixelated;background-size:100% 100%;display:inline-block;margin-right:1px}
+  #foods{display:flex;flex-direction:row-reverse}#foods .ic{margin:0 0 0 1px}
+  #bubbles{position:absolute;right:0;bottom:calc(var(--slot)*0.36 + 6px);display:flex;flex-direction:row-reverse}
+  #hotbar-row{display:flex;align-items:stretch;gap:4px}
+  #hotbar{display:flex;background:rgba(0,0,0,.45);padding:3px;border:2px solid rgba(255,255,255,.25);pointer-events:auto}
+  .slot{width:var(--slot);height:var(--slot);position:relative;display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.12);cursor:pointer}
+  .slot img,.islot img{width:80%;height:80%;image-rendering:pixelated;pointer-events:none}
+  .slot.sel{outline:3px solid #fff;outline-offset:-1px;z-index:1;background:rgba(255,255,255,.12)}
+  .slot .num{position:absolute;left:3px;top:1px;font-size:10px;color:#ddd;text-shadow:1px 1px 0 #000}
+  .cnt{position:absolute;right:3px;bottom:0;font-size:14px;color:#fff;text-shadow:2px 2px 0 #333;pointer-events:none}
+  .dur{position:absolute;left:12%;right:12%;bottom:4px;height:3px;background:#222;pointer-events:none}.dur i{display:block;height:100%}
+  #t-more{pointer-events:auto;width:calc(var(--slot)*0.8);display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.25);font-size:22px}
+  #toast{font-size:17px;text-shadow:2px 2px 0 #000;opacity:0;transition:opacity .25s;white-space:nowrap;margin-bottom:6px;min-height:22px}
+  #toast.show{opacity:1}
+  #msg{position:absolute;left:50%;top:16%;transform:translateX(-50%);font-size:17px;background:rgba(0,0,0,.55);padding:8px 14px;opacity:0;transition:opacity .3s;text-align:center;max-width:90vw}
+  #msg.show{opacity:1}
+  #debug{position:absolute;left:8px;top:8px;font-size:13px;line-height:1.55;background:rgba(0,0,0,.4);padding:6px 10px;white-space:pre;font-family:ui-monospace,Menlo,Consolas,monospace}
+  #status{position:absolute;right:10px;top:10px;font-size:14px;text-align:right;text-shadow:1px 1px 0 #000;line-height:1.6;white-space:pre}
+  #hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-size:13px;background:rgba(0,0,0,.45);padding:6px 12px;transition:opacity 1s;text-align:center;white-space:nowrap}
+  #chat-log{position:absolute;left:8px;bottom:calc(var(--slot) + 70px);width:min(460px,70vw);display:flex;flex-direction:column;gap:2px}
+  #chat-log div{background:rgba(0,0,0,.45);padding:2px 8px;font-size:14px;text-shadow:1px 1px 0 #000;transition:opacity 1s;word-break:break-all}
+  #chat-log div.old{opacity:0}
+  body.chatting #chat-log div.old{opacity:1}
+  #chat-form{position:fixed;left:8px;right:8px;bottom:8px;z-index:30;max-width:640px}
+  /* inventories */
+  .inv{background:#c6c6c6;color:#3a3a3a;border:3px solid #fff;box-shadow:inset -4px -4px 0 #777,0 0 0 3px #222;padding:12px 14px;width:min(560px,98vw);max-height:96vh;overflow:auto}
+  .inv-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .inv h3{margin:0;font-weight:normal;font-size:18px}
+  .inv-label{font-size:14px;margin:8px 0 4px}
+  .grid9{display:grid;grid-template-columns:repeat(9,1fr);gap:3px}
+  .grid9.hot{margin-top:8px}
+  .islot{aspect-ratio:1;background:#8b8b8b;box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;min-width:0}
+  .islot:hover{background:#a8b6d8}
+  .islot.sel{outline:3px solid #fff}
+  .islot.big{width:64px;height:64px}
+  .ct-row{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0}
+  .ct-wrap{display:flex;gap:8px;align-items:stretch;justify-content:center;max-width:99vw;max-height:96vh}
+  .ct-wrap .inv{width:min(540px,62vw);max-height:96vh}
+  .rbook{width:min(280px,36vw);background:#c6c6c6;color:#3a3a3a;border:3px solid #fff;box-shadow:inset -4px -4px 0 #777,0 0 0 3px #222;padding:10px 10px 12px;display:flex;flex-direction:column;max-height:96vh;min-height:0}
+  .rbook .inv-head button{font-size:12px;padding:5px 8px}
+  #rb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:3px;overflow:auto;flex:1;min-height:60px;align-content:start;padding:2px}
+  .rslot{aspect-ratio:1;background:#8b8b8b;box-shadow:inset 2px 2px 0 #373737,inset -2px -2px 0 #fff;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+  .rslot img{width:78%;height:78%;image-rendering:pixelated;pointer-events:none}
+  .rslot.can{background:#7fae5a}.rslot.can:hover{background:#9bd06e}
+  .rslot.no{opacity:.45}.rslot.no:hover{opacity:.7}
+  .rslot.pick{outline:3px solid #fff;z-index:1}
+  .rslot .tbl{position:absolute;left:2px;top:1px;font-size:10px;color:#fff;text-shadow:1px 1px 0 #000}
+  #rb-detail{border-top:2px solid #999;margin-top:8px;padding-top:8px;font-size:14px;color:#222;min-height:72px}
+  #rb-detail .ing{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+  #rb-detail .ing span{display:flex;align-items:center;gap:2px;background:#aaa;padding:1px 5px 1px 2px}
+  #rb-detail .ing span.miss{background:#d9a0a0;color:#700}
+  #rb-detail .ing img{width:22px;height:22px;image-rendering:pixelated}
+  #rb-detail .row button{font-size:14px;padding:7px 6px;min-width:0}
+  @media (max-width:700px){.ct-wrap{flex-direction:column;align-items:center;overflow:auto}.rbook,.ct-wrap .inv{width:98vw;max-height:none}#rb-grid{max-height:26vh}}
+  .pk{--ps:min(48px,calc((100vh - 46px)/8.7),calc((100vw - 60px)/18));display:grid;grid-template-columns:calc(var(--ps)*1.2) 1fr 1fr calc(var(--ps)*1.2);grid-template-rows:minmax(0,1fr) auto;
+    width:min(1000px,98vw);height:min(calc(var(--ps)*8.9 + 30px),97vh);background:#3a3a3a;padding:6px;box-shadow:0 0 0 3px #111,inset 0 0 0 2px #555;color:#3a3a3a;user-select:none;-webkit-user-select:none}
+  .pk-ltabs,.pk-rtabs{display:flex;flex-direction:column;gap:5px;padding:2px 0;min-height:0}
+  .pk-tab{width:100%;height:calc(var(--ps)*1.1);flex:none;background:#8f8f8f;border:none;border-radius:0;box-shadow:inset -3px -3px 0 #585858,inset 3px 3px 0 #c9c9c9;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;min-width:0;color:#fff;font-size:calc(var(--ps)*0.5)}
+  .pk-tab:hover{background:#a2a2a2}.pk-tab img{width:64%;height:64%;image-rendering:pixelated;pointer-events:none}
+  .pk-ltabs .pk-tab.on{background:#c6c6c6;box-shadow:inset 3px 3px 0 #fff,inset 0 -3px 0 #888;width:calc(100% + 6px)}
+  .pk-rtabs .pk-tab.on{background:#c6c6c6;box-shadow:inset -3px 3px 0 #fff,inset 0 -3px 0 #888;width:calc(100% + 6px);margin-left:-6px}
+  .pk-tab.pk-sp{visibility:hidden;height:auto}.pk-x{background:#6b6b6b}
+  .pk-left,.pk-right{background:#c6c6c6;box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #777;padding:8px;display:flex;flex-direction:column;min-height:0;min-width:0}
+  .pk-left{margin-right:4px}.pk-right{margin-left:4px}
+  .pk-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:16px;min-height:28px}
+  .pk-head span:first-child{flex:1}
+  .pk-head input{flex:3;min-width:0;font:inherit;font-size:15px;padding:3px 6px;border:2px solid #555;background:#fff}
+  .pk-head button{font-size:12px;padding:4px 7px}
+  .pk-help{width:24px;height:24px;border-radius:50%;background:#8b8b8b;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px}
+  #pk-lgrid{display:grid;grid-template-columns:repeat(auto-fill,var(--ps));justify-content:center;gap:2px;overflow-y:auto;flex:1;min-height:0;align-content:start;background:#8b8b8b;padding:4px;box-shadow:inset 2px 2px 0 #555}
+  .pk .islot{width:var(--ps);height:var(--ps);aspect-ratio:auto}
+  .pk .islot.big{width:calc(var(--ps)*1.3);height:calc(var(--ps)*1.3)}
+  .pk .rslot{position:relative}
+  .pk-empty{grid-column:1/-1;color:#eee;font-size:13px;padding:8px}
+  #rb-detail{font-size:13px;color:#222;padding:6px 2px 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  #rb-detail .ing{display:flex;flex-wrap:wrap;gap:3px}
+  #rb-detail .ing span{display:flex;align-items:center;gap:2px;background:#aaa;padding:1px 4px 1px 2px}
+  #rb-detail .ing span.miss{background:#d9a0a0;color:#700}
+  #rb-detail .ing img{width:20px;height:20px;image-rendering:pixelated}
+  #rb-detail.hidden{display:none}
+  .pk #ct-name{height:18px;margin:4px 0 0;font-size:13px}
+  .pk-hot{grid-column:2/4;display:flex;justify-content:center;gap:2px;margin-top:6px;padding:4px;background:#c6c6c6;box-shadow:inset 3px 3px 0 #fff,inset -3px -3px 0 #777;justify-self:center}
+  #ct-top{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start}
+  .pk-gauge{display:flex;justify-content:center;gap:1px;margin:0 0 6px}
+  .pk-gauge span{width:calc(var(--ps)*0.36);height:calc(var(--ps)*0.36);background-size:cover;image-rendering:pixelated}
+  .pk-arm{display:flex;gap:6px;flex:1;min-height:0}
+  .pk-armslots{display:flex;flex-direction:column;gap:2px}
+  .pk-preview{flex:1;background:#000;display:flex;align-items:center;justify-content:center;min-width:0;box-shadow:inset 2px 2px 0 #333}
+  .pk-preview canvas{height:94%;max-width:100%;object-fit:contain;image-rendering:pixelated}
+  .islot.ph img{opacity:.22;filter:grayscale(1)}
+  .pk-note{color:#444;font-size:13px;text-align:center;margin-top:6px}
+  .pk-chest{display:grid;grid-template-columns:repeat(9,var(--ps));gap:2px;justify-content:center}
+  .pk .ct-row{flex-wrap:wrap}
+  @media (max-width:760px){.pk-chest{grid-template-columns:repeat(6,var(--ps))}}
+  .cgrid{display:grid;gap:3px}
+  .cgrid .islot{width:48px;height:48px}
+  .arrow{font-size:30px;color:#555}
+  .furn{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .fire{width:28px;height:28px;position:relative;background:#777;clip-path:polygon(50% 0,80% 40%,100% 70%,80% 100%,20% 100%,0 70%,20% 40%)}
+  .fire i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ffd04a,#ff6a10)}
+  .prog{width:56px;height:14px;background:#777;position:relative}.prog i{position:absolute;left:0;top:0;bottom:0;background:#fff}
+  .tabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+  .tabs button{min-width:0;flex:1;font-size:14px;padding:7px 6px}
+  #cr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:3px;max-height:44vh;overflow:auto}
+  #cr-name,#ct-name{height:22px;margin:6px 0 2px;font-size:15px;color:#222}
+  #cursor-item{position:fixed;width:44px;height:44px;pointer-events:none;z-index:60;transform:translate(-50%,-50%)}
+  #cursor-item img{width:100%;height:100%;image-rendering:pixelated}
+  #tooltip{position:fixed;z-index:61;background:#1a0f2a;color:#fff;border:2px solid #4a2a8a;padding:3px 8px;font-size:14px;pointer-events:none;white-space:nowrap}
+  .chars{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .char{background:#2a2d40;border:3px solid #555;padding:8px;display:flex;flex-direction:column;align-items:center;cursor:pointer}
+  .char.sel{border-color:#9fd06a;background:#33402c}
+  .char canvas{width:72px;height:144px;image-rendering:pixelated}
+  /* touch (layout modelled on the usual mobile block-game arrangement) */
+  #touch{position:fixed;inset:0;z-index:12;pointer-events:none}
+  #touch .tb,#touch .dp{pointer-events:auto;display:flex;align-items:center;justify-content:center;color:#fff;font-size:calc(var(--tb)*0.34);
+    background:rgba(40,40,40,.38);border:2px solid rgba(255,255,255,.5);text-shadow:1px 1px 0 #000;box-sizing:border-box}
+  #touch .press,#touch .dp.press{background:rgba(255,255,255,.4)}
+  #dpad{position:absolute;left:calc(var(--tb)*0.35);bottom:calc(var(--tb)*0.35);display:grid;grid-template-columns:repeat(3,var(--tb));grid-template-rows:repeat(3,var(--tb));gap:4px;pointer-events:auto}
+  #dpad .dp.ghost{visibility:hidden}
+  #dpad .dp[data-d=fl],#dpad .dp[data-d=fr]{visibility:hidden;opacity:.85}
+  #dpad.fwd .dp[data-d=fl],#dpad.fwd .dp[data-d=fr]{visibility:visible}
+  #dpad .dp[data-d=c]{border-radius:50%;transform:scale(.8)}
+  #dpad .dp[data-d=c].on{background:rgba(160,220,110,.5)}
+  /* analog stick (chosen in settings instead of the d-pad) */
+  #stick{position:absolute;left:calc(var(--tb)*0.3);bottom:calc(var(--tb)*0.6);width:calc(var(--tb)*2.8);height:calc(var(--tb)*2.8);border-radius:50%;pointer-events:auto;
+    background:radial-gradient(circle,rgba(40,40,40,.18) 0 55%,rgba(40,40,40,.34) 56%);border:2px solid rgba(255,255,255,.45);box-sizing:border-box;transition:border-color .15s,background .15s}
+  #stick.run{border-color:#d8ffc0;background:radial-gradient(circle,rgba(120,200,90,.18) 0 55%,rgba(120,200,90,.36) 56%)}
+  #stick-knob{position:absolute;left:50%;top:50%;width:calc(var(--tb)*1.15);height:calc(var(--tb)*1.15);margin:calc(var(--tb)*-0.575) 0 0 calc(var(--tb)*-0.575);border-radius:50%;
+    background:rgba(255,255,255,.42);border:2px solid rgba(255,255,255,.85);box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .12s ease-out;pointer-events:none}
+  #stick.active #stick-knob{transition:none;background:rgba(255,255,255,.6)}
+  #t-sneak{position:absolute;right:calc(var(--tb)*1.95);bottom:calc(var(--tb)*2.15);width:var(--tb);height:var(--tb);border-radius:50%;font-size:calc(var(--tb)*0.19)!important;white-space:nowrap;letter-spacing:-1px}
+  #touch #t-sneak.on{background:rgba(160,220,110,.5);border-color:#e4ffd0}
+  #t-jump{position:absolute;right:calc(var(--tb)*0.5);bottom:calc(var(--tb)*0.9);width:calc(var(--tb)*1.25);height:calc(var(--tb)*1.25);border-radius:50%}
+  #touch .pxicon{width:62%;height:62%;display:block;pointer-events:none;shape-rendering:crispEdges}
+  #t-fly-up,#t-fly-down{border-radius:50%}
+  #t-sprint{position:absolute;right:calc(var(--tb)*1.95);bottom:calc(var(--tb)*0.95);width:var(--tb);height:var(--tb);border-radius:50%;font-size:calc(var(--tb)*0.3)!important}
+  #touch #t-sprint.on{background:rgba(120,200,90,.55);border-color:#d8ffc0}
+  #t-fly-up{position:absolute;right:calc(var(--tb)*0.6);bottom:calc(var(--tb)*1.7);width:var(--tb);height:var(--tb)}
+  #t-fly-down{position:absolute;right:calc(var(--tb)*0.6);bottom:calc(var(--tb)*0.5);width:var(--tb);height:var(--tb)}
+  #t-topbar{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+  #t-topbar .tb{width:calc(var(--tb)*0.75);height:calc(var(--tb)*0.68);border-radius:6px;font-size:calc(var(--tb)*0.3)}
+  body.touch #crosshair{display:none}body.touch.aimc #crosshair{display:block}
+  body.touch #hint{display:none}
+  body.touch #status{top:calc(var(--tb)*0.8 + 10px)}
+  body.touch #t-more{display:flex}
+  body.touch #chat-log{bottom:auto;top:8px}
+  /* boss bar, effects, titles, scoreboard, command block */
+  #bossbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:min(420px,70vw);text-align:center;font-size:14px;text-shadow:1px 1px 0 #000}
+  #bossbar .bb{height:8px;margin-top:3px;background:#2a1030;border:1px solid #000}#boss-fill{display:block;height:100%;width:100%;background:linear-gradient(#e070ff,#9a30c8)}
+  #effects{position:absolute;right:10px;top:40px;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+  .fx{background:rgba(0,0,0,.55);border-left:4px solid #fff;padding:3px 8px;font-size:13px;display:flex;align-items:center;gap:6px;text-shadow:1px 1px 0 #000}
+  .fx i{display:inline-block;width:10px;height:10px;border-radius:50%}.fx span{color:#ccc;margin-left:6px}
+  #fx-veil{background:radial-gradient(ellipse at center,rgba(0,0,0,.2) 10%,#000 70%);opacity:0;transition:opacity .4s}
+  #portal-overlay{background:radial-gradient(ellipse at center,rgba(160,40,255,.35),rgba(90,0,170,.95));opacity:0}
+  #title-show{position:absolute;left:0;right:0;top:28%;text-align:center;opacity:0}
+  #ts-main{font-size:clamp(34px,7vw,72px);font-weight:bold;text-shadow:4px 4px 0 rgba(0,0,0,.55)}#ts-sub{font-size:clamp(16px,3vw,28px);margin-top:6px;text-shadow:2px 2px 0 rgba(0,0,0,.55)}
+  #sidebar{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.4);padding:4px 8px;font-size:13px;min-width:120px}
+  #sidebar b{display:block;text-align:center;margin-bottom:2px}#sidebar div{display:flex;justify-content:space-between;gap:12px}#sidebar i{font-style:normal;color:#ff6060}
+  #coords{position:absolute;left:8px;top:8px;font-size:14px;text-shadow:1px 1px 0 #000;background:rgba(0,0,0,.35);padding:2px 8px}
+  #chat-suggest{position:fixed;left:8px;bottom:48px;z-index:31;max-width:640px;background:rgba(0,0,0,.75);font-size:13px;padding:4px 8px;color:#ddd;max-height:40vh;overflow:auto}
+  #chat-suggest b{color:#ffe27a;font-weight:normal}
+  #cmdscreen .cb{width:min(640px,94vw);background:#1d2130;border:2px solid #556;padding:16px;display:flex;flex-direction:column;gap:10px}
+  #cb-cmd{width:100%;min-height:90px;font:15px ui-monospace,Menlo,Consolas,monospace;background:#0c0e15;color:#e8e8e8;border:1px solid #667;padding:8px;resize:vertical}
+  #cmdscreen .row{display:flex;gap:8px;flex-wrap:wrap}#cb-out{font-size:13px;color:#aab;white-space:pre-wrap;word-break:break-all}
+  body.spectator #crosshair{opacity:.3}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="modflash"></div>
+<div id="water-overlay" class="overlay hidden"></div>
+<div id="lava-overlay" class="overlay hidden"></div>
+<div id="hurt-overlay" class="overlay"></div>
+<div id="fx-veil" class="overlay"></div>
+<div id="portal-overlay" class="overlay"></div>
+<div id="nameplates"></div>
+
+<div id="hud" class="hidden">
+  <div id="crosshair"></div>
+  <div id="debug" class="hidden"></div>
+  <div id="coords" class="hidden"></div>
+  <div id="bossbar" class="hidden"><div id="boss-name"></div><div class="bb"><i id="boss-fill"></i></div></div>
+  <div id="effects"></div>
+  <div id="sidebar" class="hidden"></div>
+  <div id="title-show" class="hidden"><div id="ts-main"></div><div id="ts-sub"></div></div>
+  <div id="status"></div>
+  <div id="hint">画面クリックで全画面 ／ W＋Shift でダッシュ ／ Ctrl でしゃがむ ／ E で持ち物 ／ Esc でメニュー</div>
+  <div id="msg"></div>
+  <div id="chat-log"></div>
+  <div id="bottom">
+    <div id="toast"></div>
+    <div id="stats"><div id="hearts"></div><div id="bubbles"></div><div id="foods"></div></div>
+    <div id="hotbar-row"><div id="hotbar"></div><div id="t-more" class="hidden">…</div></div>
+  </div>
+</div>
+<form id="chat-form" class="hidden" autocomplete="off"><input id="chat-input" type="text" maxlength="600" placeholder="メッセージを入力（/help でコマンド一覧・Tab で補完）"></form>
+<div id="chat-suggest" class="hidden"></div>
+
+<div id="touch" class="hidden">
+  <div id="dpad">
+    <div class="dp" data-d="fl"><i class="ic" data-i="triUL"></i></div><div class="dp" data-d="f"><i class="ic" data-i="triU"></i></div><div class="dp" data-d="fr"><i class="ic" data-i="triUR"></i></div>
+    <div class="dp" data-d="l"><i class="ic" data-i="triL"></i></div><div class="dp" data-d="c"><i class="ic" data-i="diamond"></i></div><div class="dp" data-d="r"><i class="ic" data-i="triR"></i></div>
+    <div class="dp ghost"></div><div class="dp" data-d="b"><i class="ic" data-i="triD"></i></div><div class="dp ghost"></div>
+  </div>
+  <div id="stick" class="hidden"><div id="stick-knob"></div></div>
+  <div id="t-sneak" class="tb hidden">しゃがむ</div>
+  <div id="t-sprint" class="tb">走</div>
+  <div id="t-jump" class="tb"></div>
+  <div id="t-fly-up" class="tb hidden"></div>
+  <div id="t-fly-down" class="tb hidden"></div>
+  <div id="t-topbar"><div id="t-chat" class="tb"><i class="ic" data-i="chat"></i></div><div id="t-cam" class="tb"><i class="ic" data-i="eye"></i></div><div id="t-pause" class="tb"><i class="ic" data-i="pause"></i></div></div>
+</div>
+
+<div id="title" class="screen">
+  <div class="logo" aria-label="アロマンクラフト"><!-- one block per letter: grass, stone, planks, sand, brick, water, amethyst, diamond; all at the same muted strength --><span title="草" style="color:#a9c695;text-shadow:0 2px 0 #749f56,0 4px 0 #749f56,0 6px 0 #52713d,0 8px 0 #52713d,0 14px 12px rgba(0,0,0,.5);position:relative;left:0.005em">ア</span><span title="石" style="color:#adadad;text-shadow:0 2px 0 #7a7a7a,0 4px 0 #7a7a7a,0 6px 0 #575757,0 8px 0 #575757,0 14px 12px rgba(0,0,0,.5);position:relative;left:-0.025em">ロ</span><span title="木材" style="color:#c6b095;text-shadow:0 2px 0 #9f7e56,0 4px 0 #9f7e56,0 6px 0 #71593d,0 8px 0 #71593d,0 14px 12px rgba(0,0,0,.5);position:relative;left:0.005em">マ</span><span title="砂" style="color:#c6bc95;text-shadow:0 2px 0 #9f9056,0 4px 0 #9f9056,0 6px 0 #71663d,0 8px 0 #71663d,0 14px 12px rgba(0,0,0,.5);position:relative;left:-0.025em">ン</span><span title="レンガ" style="color:#c69b95;text-shadow:0 2px 0 #9f5f56,0 4px 0 #9f5f56,0 6px 0 #71443d,0 8px 0 #71443d,0 14px 12px rgba(0,0,0,.5);position:relative;left:-0.025em">ク</span><span title="水" style="color:#95acc6;text-shadow:0 2px 0 #56789f,0 4px 0 #56789f,0 6px 0 #3d5571,0 8px 0 #3d5571,0 14px 12px rgba(0,0,0,.5);position:relative;left:-0.025em">ラ</span><span title="アメジスト" style="color:#af95c6;text-shadow:0 2px 0 #7d569f,0 4px 0 #7d569f,0 6px 0 #583d71,0 8px 0 #583d71,0 14px 12px rgba(0,0,0,.5);position:relative;left:-0.025em">フ</span><span title="ダイヤ" style="color:#95c6c2;text-shadow:0 2px 0 #569f99,0 4px 0 #569f99,0 6px 0 #3d716c,0 8px 0 #3d716c,0 14px 12px rgba(0,0,0,.5);position:relative;left:0.005em">ト</span></div>
+  <div class="subtitle">ゼロから作ったブロックの世界</div>
+  <div class="panel">
+    <button id="btn-worlds">マイワールド</button>
+    <button id="btn-new">新しいワールド</button>
+    <button id="btn-multi">マルチプレイ</button>
+    <div class="row"><button id="btn-char">キャラクター</button><button id="btn-settings">設定</button></div>
+    <button id="btn-help">操作方法</button>
+  </div>
+  <div class="foot">WebGL と Web Audio で一から作っています</div>
+  <div id="mod-badge" class="hidden">modオン</div>
+  <button id="mod-link" class="modlink">mod</button>
+</div>
+
+<div id="modlock" class="screen dim hidden">
+  <div class="dialog modlock">
+    <h2>mod</h2>
+    <p class="note">暗号を入力してください</p>
+    <input id="mod-pass" type="password" maxlength="24" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="暗号">
+    <div id="mod-err" class="note"></div>
+    <div class="actions"><button id="mod-back" class="small">戻る</button><button id="mod-ok">決定</button></div>
+  </div>
+</div>
+
+<div id="modscreen" class="screen hidden">
+  <div class="dialog modpanel">
+    <div class="modhead"><span class="modtag">MOD</span><h2>リアルMod</h2></div>
+    <p class="note" style="text-align:left;margin-top:0">世界全体をリアルにします。太陽と月の影、やわらかい雲と空、透き通る水、深い海の大きなうねりと白波、波に揺られるボート、風で揺れる草木、まぶしい光のにじみ、光の筋、明るさに目が慣れる効果。後ろの景色ですぐに確かめられます。</p>
+    <div class="setrow2"><span>リアルMod</span><div class="seg"><button id="m-on" class="small">オン</button><button id="m-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>画質</span><div class="seg"><button id="m-q0" class="small">軽い</button><button id="m-q1" class="small">ふつう</button><button id="m-q2" class="small">きれい</button><button id="m-q3" class="small">最高</button><button id="m-q4" class="small">最大</button></div></div>
+    <div class="setrow2"><span>シェーダーパック<small id="pack-desc" style="display:block;color:#9ab;font-size:11px;line-height:1.35;margin-top:2px"></small></span><div class="seg" style="flex-wrap:wrap"><button id="m-pk0" class="small" style="flex:1 0 22%">標準</button><button id="m-pk1" class="small" style="flex:1 0 22%">幻想的</button><button id="m-pk2" class="small" style="flex:1 0 22%">シネマ</button><button id="m-pk3" class="small" style="flex:1 0 22%">レトロ</button><button id="m-pk4" class="small" style="flex:1 0 22%">鮮やか</button><button id="m-pk5" class="small" style="flex:1 0 22%">トゥーン</button><button id="m-pk6" class="small" style="flex:1 0 22%">モノクロ</button></div></div>
+    <div class="setrow2"><span>影</span><div class="seg"><button id="m-shadow-on" class="small">オン</button><button id="m-shadow-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>揺れる草木</span><div class="seg"><button id="m-wave-on" class="small">オン</button><button id="m-wave-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>水面の波と反射</span><div class="seg"><button id="m-water-on" class="small">オン</button><button id="m-water-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>海の大波（オーシャン物理）</span><div class="seg"><button id="m-ocean-on" class="small">オン</button><button id="m-ocean-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>海の荒れ具合</span><div class="seg"><button id="m-oh0" class="small">穏やか</button><button id="m-oh1" class="small">ふつう</button><button id="m-oh2" class="small">嵐</button></div></div>
+    <div class="setrow2"><span>ブロックの凹凸</span><div class="seg"><button id="m-bump-on" class="small">オン</button><button id="m-bump-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>光のにじみ</span><div class="seg"><button id="m-bloom-on" class="small">オン</button><button id="m-bloom-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>光の筋</span><div class="seg"><button id="m-rays-on" class="small">オン</button><button id="m-rays-off" class="small">オフ</button></div></div>
+    <h3 style="margin:14px 0 4px;font-weight:normal;font-size:17px;border-top:1px solid rgba(255,255,255,0.18);padding-top:10px">追加Mod</h3>
+    <div id="xmod-rows"></div>
+    <p class="note" id="mod-info" style="text-align:left"></p>
+    <div class="actions"><button id="mod-lock" class="small">暗号をロックする</button><button id="mod-done">タイトルへ</button></div>
+  </div>
+</div>
+
+<div id="newworld" class="screen dim hidden">
+  <div class="dialog">
+    <h2>新しいワールド</h2>
+    <div class="setrow2"><label for="nw-name">ワールドの名前</label><input id="nw-name" type="text" maxlength="24"></div>
+    <div class="setrow2"><label for="seed">シード</label><input id="seed" type="text" placeholder="空欄でランダム" maxlength="32"></div>
+    <div class="setrow2"><span>ゲームモード</span><div class="seg"><button id="nw-surv" class="small">サバイバル</button><button id="nw-crea" class="small">クリエイティブ</button></div></div>
+    <p class="note" id="nw-note"></p>
+    <div class="setrow2"><span>モンスター</span><div class="seg"><button id="nw-mob-on" class="small">出る</button><button id="nw-mob-off" class="small">出ない</button></div></div>
+    <div class="actions"><button id="nw-back">戻る</button><button id="nw-go">ワールドを作る</button></div>
+  </div>
+</div>
+
+<div id="worlds" class="screen dim hidden">
+  <div class="dialog worlds-dlg">
+    <h2>マイワールド</h2>
+    <div id="world-list" class="wlist"></div>
+    <div class="actions"><button id="wl-back" class="small">戻る</button><button id="wl-new">新しいワールド</button></div>
+  </div>
+</div>
+
+<div id="multi" class="screen dim hidden">
+  <div class="dialog">
+    <h2>マルチプレイ</h2>
+    <div class="setrow2"><label for="mp-name">ニックネーム</label><input id="mp-name" type="text" maxlength="16"></div>
+    <div class="setrow2"><span>つなぎ方</span><div class="seg"><button id="mp-k-peer" class="small">オンライン（PeerJS）</button><button id="mp-k-room" class="small">claude.ai 共有ルーム</button></div></div>
+    <p class="note" id="mp-k-note"></p>
+    <h3>ルームを作る</h3>
+    <p class="note" style="text-align:left">遊ぶ場所（マイワールド・ストーリー・アスレなど、MODのワールドもOK）を選んで公開し、数字3けたのルームコードを発行します。参加した人は、MODを持っていなくても同じワールド・同じMODで遊べます。</p>
+    <button id="mp-host" style="width:100%">ルームを作る</button>
+    <h3>ルームに参加</h3>
+    <div class="row"><input id="mp-code" type="text" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="ルームコード（数字3けた 例: 482）" style="flex:2"><button id="mp-join" class="small">参加</button></div>
+    <p class="note" id="mp-status"></p>
+    <div class="actions"><button id="mp-back">戻る</button></div>
+  </div>
+</div>
+
+<div id="character" class="screen dim hidden">
+  <div class="dialog">
+    <h2>キャラクター</h2>
+    <div class="chars" id="chars"></div>
+    <p class="note">ゲーム中は F5（スマホは <i class="ic" data-i="eye"></i>）で三人称視点にすると自分の姿が見えます。</p>
+    <div class="actions"><button id="char-done">決定</button></div>
+  </div>
+</div>
+
+<div id="loading" class="screen hidden">
+  <div class="ltext" id="ltext">ワールドを生成中…</div>
+  <div class="bar"><i id="lbar"></i></div>
+</div>
+
+<div id="pause" class="screen dim hidden">
+  <h2>一時停止</h2>
+  <div class="panel">
+    <button id="btn-resume">ゲームに戻る</button>
+    <button id="btn-open-mp">マルチプレイに公開</button>
+    <div class="row"><button id="btn-settings2">設定</button><button id="btn-help2">操作方法</button></div>
+    <button id="btn-pause-mod" class="hidden">リアルMod の設定</button>
+    <button id="btn-quit">保存してタイトルへ</button>
+  </div>
+  <div class="note" id="pause-note"></div>
+</div>
+
+<div id="death" class="screen hidden">
+  <h2>やられてしまった！</h2>
+  <div class="note" id="death-msg" style="font-size:16px"></div>
+  <div class="panel" style="width:min(320px,90vw)"><button id="btn-respawn">リスポーン</button><button id="btn-death-quit">タイトルへ</button></div>
+</div>
+
+<div id="settings" class="screen dim hidden">
+  <div class="dialog">
+    <h2>設定</h2>
+    <div class="setrow2"><label for="s-name">ニックネーム</label><input id="s-name" type="text" maxlength="16"></div>
+    <div class="setrow2"><span>操作キー</span><div><button id="btn-keys" class="small" style="width:100%">キー割り当てを変える…</button></div></div>
+    <div class="setrow2"><span>プレイヤーへのダメージ</span><div class="seg"><button id="s-dmg-on" class="small">受ける</button><button id="s-dmg-off" class="small">受けない</button></div></div>
+    <div class="setrow2"><span>モンスター</span><div class="seg"><button id="s-peace-off" class="small">出る</button><button id="s-peace-on" class="small">出ない</button></div></div>
+    <div class="setrow2"><span>スマホの移動操作</span><div class="seg"><button id="s-mc-dpad" class="small">ボタン</button><button id="s-mc-stick" class="small">スティック</button></div></div>
+    <div class="setrow2"><span>オートジャンプ</span><div class="seg"><button id="s-aj-on" class="small">オン</button><button id="s-aj-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span title="短いタップも取りこぼさず、左右・前後を同時に押したら後から押した方を優先">ラピッドトリガー</span><div class="seg"><button id="s-rt-on" class="small">オン</button><button id="s-rt-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>オートダッシュ</span><div class="seg"><button id="s-auto-on" class="small">オン</button><button id="s-auto-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>右上に時刻を表示</span><div class="seg"><button id="s-clock-on" class="small">オン</button><button id="s-clock-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>超軽量モード<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">MODとシェーダーを一時的にすべて止め、描画距離3・解像度をおさえて、見ている方向のチャンクだけ作ります（オフで元どおり）</small></span><div class="seg"><button id="s-lite-on" class="small">オン</button><button id="s-lite-off" class="small">オフ</button></div></div>
+    <div class="setrow2 pc-only"><span>PC超軽量モード<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">パソコン専用。超軽量モードに加えて、パーティクル・雨や雪・空と雲・影・画面の揺れ・手や体の動き・水や溶岩の流れ・メニューのアニメーションをすべて止め、解像度を半分にします（オフで元どおり）</small></span><div class="seg"><button id="s-pclite-on" class="small">オン</button><button id="s-pclite-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>FPS表示<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">右上に1秒あたりの描画回数を表示</small></span><div class="seg"><button id="s-fps-on" class="small">オン</button><button id="s-fps-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>パフォーマンス機能<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">FPS・処理時間のグラフ・描画量・解像度・メモリなどを表示</small></span><div class="seg"><button id="s-perfp-on" class="small">オン</button><button id="s-perfp-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>夜の明るさ自動調整</span><div class="seg"><button id="s-adapt-on" class="small">オン</button><button id="s-adapt-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>歩くときの揺れ</span><div class="seg"><button id="s-bob-on" class="small">オン</button><button id="s-bob-off" class="small">オフ</button></div></div>
+    <div class="setrow2"><span>クリックで全画面</span><div class="seg"><button id="s-fs-on" class="small">オン</button><button id="s-fs-off" class="small">オフ</button></div></div>
+    <div class="setrow"><label for="s-rd">描画距離（チャンク）</label><input id="s-rd" type="range" min="2" max="12" step="1"><output id="o-rd"></output></div>
+    <div class="setrow"><label for="s-fov">視野角</label><input id="s-fov" type="range" min="50" max="110" step="1"><output id="o-fov"></output></div>
+    <div class="setrow2"><span>マウスの動き<small style="display:block;color:#9ab;font-size:11px;margin-top:2px">「そのまま」はパソコンの加速を通さず、手の動きどおりに遅れなく視点が動きます</small></span><div class="seg"><button id="s-raw-on" class="small">そのまま</button><button id="s-raw-off" class="small">パソコンの加速あり</button></div></div>
+    <div class="setrow"><label for="s-sens">視点の感度</label><input id="s-sens" type="range" min="1" max="20" step="1"><output id="o-sens"></output></div>
+    <div class="setrow"><label for="s-btn">ボタンの大きさ</label><input id="s-btn" type="range" min="44" max="96" step="2"><output id="o-btn"></output></div>
+    <div class="setrow"><label for="s-vol">音量（全体）</label><input id="s-vol" type="range" min="0" max="100" step="5"><output id="o-vol"></output></div>
+    <div class="setrow"><label for="s-music">音楽</label><input id="s-music" type="range" min="0" max="100" step="5"><output id="o-music"></output></div>
+    <div class="setrow"><label for="s-amb">環境音</label><input id="s-amb" type="range" min="0" max="100" step="5"><output id="o-amb"></output></div>
+    <div class="setrow"><label for="s-fx">効果音</label><input id="s-fx" type="range" min="0" max="100" step="5"><output id="o-fx"></output></div>
+    <div class="setrow"><label for="s-ui">操作音</label><input id="s-ui" type="range" min="0" max="100" step="5"><output id="o-ui"></output></div>
+    <div class="setrow"><label for="s-day">1日の長さ（分）</label><input id="s-day" type="range" min="2" max="40" step="1"><output id="o-day"></output></div>
+    <div class="actions"><button id="btn-set-done">完了</button></div>
+  </div>
+</div>
+
+<div id="help" class="screen dim hidden">
+  <div class="dialog">
+    <h2>操作方法</h2>
+    <h3>パソコン</h3>
+    <div class="keys" id="help-keys"></div>
+    <p class="note" style="text-align:left">キーは「設定 <i class="ic" data-i="arrow"></i> キー割り当て」で自由に変えられます（F5 などが無いキーボードでも大丈夫です）。</p>
+    <p class="note" style="text-align:left">※ 全画面にしていないときは、ブラウザによっては Ctrl＋W でタブが閉じてしまいます。しゃがみながら前に進むときは C キーを使うと安心です。</p>
+    <p class="note" style="text-align:left">クラフト: 持ち物（E）や作業台を開くと、左に<b>レシピ一覧</b>が出ます。緑のものが今の材料で作れるものです。押すと必要な材料が表示され、「1回作る」「まとめて作る」でクラフトできます（もう一度押しても 1 回作れます）。もちろん自分でマスに並べて作ることもできます。</p>
+    <h3>スマホ</h3>
+    <div class="keys">
+      <span>左下の十字キー</span><span>移動（中央の <i class="ic" data-i="diamond"></i> でしゃがむ）※設定で「スティック」に変えられます</span>
+      <span>左下のスティック</span><span>倒した向き・量で移動。輪の外まで前に倒すとダッシュ。しゃがむは 走 の上のボタン</span>
+      <span>右下の <i class="ic" data-i="jump"></i></span><span>ジャンプ（クリエイティブは 2 回タップで飛行）</span>
+      <span>右下の 走</span><span>ダッシュのオン・オフ（<i class="ic" data-i="triU"></i> を 2 回タップでもダッシュ）</span>
+      <span>画面をタップ</span><span>置く・使う・攻撃</span>
+      <span>画面を長押し</span><span>壊す</span>
+      <span>画面をドラッグ</span><span>見回す</span>
+      <span>ホットバー横の …</span><span>持ち物</span>
+    </div>
+    <h3>はじめてのサバイバル</h3>
+    <p class="note" style="text-align:left">木を壊して原木 <i class="ic" data-i="arrow"></i> 板 <i class="ic" data-i="arrow"></i> 作業台を作り、作業台で木のツルハシを作りましょう。石炭と棒でたいまつ、丸石 8 個でかまど。鉄鉱石はかまどで焼くと鉄インゴットになります。夜は「夜歩き」が出るので、明かりのある家で過ごすと安全です。</p>
+    <div class="actions"><button id="btn-help-done">閉じる</button></div>
+  </div>
+</div>
+
+<div id="keybinds" class="screen dim hidden">
+  <div class="dialog">
+    <h2>キー割り当て</h2>
+    <p class="note" style="text-align:left">変えたいところを押してから、使いたいキーを押してください。各操作に 2 つまで割り当てられます。Esc で取り消し、Backspace で空にできます。</p>
+    <div id="kb-list" class="kb-list"></div>
+    <p class="note" id="kb-note" style="color:#ffe27a;min-height:20px"></p>
+    <div class="actions"><button id="kb-reset">初期設定に戻す</button><button id="kb-done">完了</button></div>
+  </div>
+</div>
+
+<div id="inventory" class="screen dim hidden">
+  <div class="inv">
+    <div class="inv-head"><h3>クリエイティブ</h3><button id="cr-close" class="small">閉じる（E）</button></div>
+    <div class="tabs" id="cr-tabs"></div>
+    <div id="cr-grid"></div>
+    <div id="cr-name"></div>
+    <div class="grid9 hot" id="cr-hot"></div>
+    <p class="note" style="color:#444;text-align:left;text-shadow:none">ブロックを押すと、下で選んでいるスロットに入ります。</p>
+  </div>
+</div>
+
+<div id="container" class="screen dim hidden">
+  <div class="pk" id="pk">
+    <div class="pk-ltabs" id="pk-ltabs"></div>
+    <div class="pk-left">
+      <div class="pk-head"><span id="ct-title">持ち物</span><input id="pk-search" class="hidden" placeholder="名前で探す" autocomplete="off"><button id="rb-filter" class="small hidden">作れるものだけ</button></div>
+      <div id="pk-lgrid"></div>
+      <div id="rb-detail" class="hidden"></div>
+      <div id="ct-name"></div>
+    </div>
+    <div class="pk-right">
+      <div class="pk-head"><span id="pk-rtitle">防具</span><span class="pk-help" id="pk-help">?</span></div>
+      <div id="ct-top"></div>
+    </div>
+    <div class="pk-rtabs" id="pk-rtabs"><button id="ct-close" class="pk-tab pk-x" title="閉じる"><i class="ic" data-i="x"></i></button></div>
+    <div class="pk-hot" id="ct-hot"></div>
+  </div>
+</div>
+
+<div id="cmdscreen" class="screen dim hidden">
+  <div class="cb">
+    <h3 style="margin:0">コマンドブロック</h3>
+    <textarea id="cb-cmd" spellcheck="false" placeholder="例: say こんにちは ／ give @p diamond 1 ／ summon pig ~ ~1 ~"></textarea>
+    <div class="row"><button id="cb-mode" class="small">インパルス</button><button id="cb-cond" class="small">無条件</button><button id="cb-auto" class="small">動力が必要</button><span id="cb-face" style="align-self:center;font-size:13px;color:#ccd"></span></div>
+    <div id="cb-out"></div>
+    <div class="row" style="justify-content:flex-end"><button id="cb-cancel" class="small">キャンセル</button><button id="cb-done">完了</button></div>
+  </div>
+</div>
+
+<div id="fatal" class="screen hidden" style="background:#101321">
+  <div class="dialog"><h2>起動できませんでした</h2><p class="note" id="fatal-text">このブラウザでは WebGL2 が使えません。最新の Chrome・Edge・Firefox・Safari でお試しください。</p></div>
+</div>
+<div id="cursor-item" class="hidden"></div>
+<div id="tooltip" class="hidden"></div>
+%BOOT%<script%MAIN_ATTR%>
