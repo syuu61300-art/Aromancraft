@@ -1,0 +1,30 @@
+# ソース（src/ など）を書き換えて main に入れると、ここで自動で組み立てて index.html と version.json を更新します。
+# 遊んでいる人のゲームは version.json を見て、新しい版に自動で切り替わります。
+name: build
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'build.py', 'font/**', 'icon/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: build
+        run: |
+          python3 build.py --github
+          node -e "new Function(require('fs').readFileSync('/tmp/game2.js','utf8'))"
+      - name: commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git add index.html version.json
+          git diff --cached --quiet || git commit -m "Build $(python3 -c "import json;print(json.load(open('version.json'))['ver'])")"
+          git push

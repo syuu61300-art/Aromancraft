@@ -1,0 +1,32 @@
+<script>
+/* 自動アップデート（ダウンロード版と GitHub 版）
+   This copy of the game keeps itself up to date from GitHub (syuu61300-art/Aromancraft). The game script below does not
+   start by itself: this starter first looks in the browser's storage (IndexedDB "aroman-update") for a newer version
+   saved from GitHub earlier. If there is one, that version is opened in place of this one (your worlds and settings
+   stay: they are kept by the browser, not in the file); if not, this version starts. While you play, the game asks
+   GitHub now and then whether a newer version is out, saves it, and switches to it when you are on the title screen.
+   Without the internet everything still works with the newest version already saved. Written with var inside one
+   function so that the version opened in its place starts on a clean page. */
+(function(){
+  var VER='%BUILD_VER%';window.AROMAN_VER=VER;
+  var ON=location.protocol==='file:'||/\.github\.io$/.test(location.hostname)||/[?&]upd=1/.test(location.search);
+  window.AROMAN_UPD_ON=ON;
+  function run(){var s=document.getElementById('aro-main');if(!s||s.getAttribute('data-ran'))return;s.setAttribute('data-ran','1');
+    var n=document.createElement('script');n.text=s.text;document.body.appendChild(n);}
+  function go(){
+    if(!ON||!window.indexedDB){run();return;}
+    var done=false,fin=function(){if(!done){done=true;run();}},t=setTimeout(fin,1500);
+    try{var rq=indexedDB.open('aroman-update',1);
+      rq.onupgradeneeded=function(){try{rq.result.createObjectStore('page');}catch(e){}};
+      rq.onerror=function(){clearTimeout(t);fin();};
+      rq.onsuccess=function(){try{var g=rq.result.transaction('page','readonly').objectStore('page').get('latest');
+        g.onsuccess=function(){if(done)return;clearTimeout(t);var v=g.result;
+          if(v&&typeof v.ver==='string'&&v.ver>VER&&typeof v.html==='string'&&v.html.indexOf("var VER='"+v.ver+"'")>=0){done=true;
+            try{sessionStorage.setItem('aroman-upd-from',VER);}catch(e){}
+            document.open();document.write(v.html);document.close();}
+          else fin();};
+        g.onerror=function(){clearTimeout(t);fin();};}catch(e){clearTimeout(t);fin();}};
+    }catch(e){clearTimeout(t);fin();}}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+})();
+</script>

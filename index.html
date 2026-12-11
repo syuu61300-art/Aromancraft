@@ -109,6 +109,7 @@
   #crosshair::before{left:10px;top:0;width:2px;height:22px}#crosshair::after{top:10px;left:0;height:2px;width:22px}
   #bottom{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
   #stats{display:flex;justify-content:space-between;align-items:flex-end;width:calc(var(--slot)*9 + 10px);margin-bottom:3px;min-height:4px}
+  #hearts .abs{margin-bottom:1px}
   #stats .ic{width:calc(var(--slot)*0.36);height:calc(var(--slot)*0.36);image-rendering:pixelated;background-size:100% 100%;display:inline-block;margin-right:1px}
   #foods{display:flex;flex-direction:row-reverse}#foods .ic{margin:0 0 0 1px}
   #bubbles{position:absolute;right:0;bottom:calc(var(--slot)*0.36 + 6px);display:flex;flex-direction:row-reverse}
@@ -551,6 +552,38 @@
 <div id="cursor-item" class="hidden"></div>
 <div id="tooltip" class="hidden"></div>
 <script>
+/* 自動アップデート（ダウンロード版と GitHub 版）
+   This copy of the game keeps itself up to date from GitHub (syuu61300-art/Aromancraft). The game script below does not
+   start by itself: this starter first looks in the browser's storage (IndexedDB "aroman-update") for a newer version
+   saved from GitHub earlier. If there is one, that version is opened in place of this one (your worlds and settings
+   stay: they are kept by the browser, not in the file); if not, this version starts. While you play, the game asks
+   GitHub now and then whether a newer version is out, saves it, and switches to it when you are on the title screen.
+   Without the internet everything still works with the newest version already saved. Written with var inside one
+   function so that the version opened in its place starts on a clean page. */
+(function(){
+  var VER='202612120426';window.AROMAN_VER=VER;
+  var ON=location.protocol==='file:'||/\.github\.io$/.test(location.hostname)||/[?&]upd=1/.test(location.search);
+  window.AROMAN_UPD_ON=ON;
+  function run(){var s=document.getElementById('aro-main');if(!s||s.getAttribute('data-ran'))return;s.setAttribute('data-ran','1');
+    var n=document.createElement('script');n.text=s.text;document.body.appendChild(n);}
+  function go(){
+    if(!ON||!window.indexedDB){run();return;}
+    var done=false,fin=function(){if(!done){done=true;run();}},t=setTimeout(fin,1500);
+    try{var rq=indexedDB.open('aroman-update',1);
+      rq.onupgradeneeded=function(){try{rq.result.createObjectStore('page');}catch(e){}};
+      rq.onerror=function(){clearTimeout(t);fin();};
+      rq.onsuccess=function(){try{var g=rq.result.transaction('page','readonly').objectStore('page').get('latest');
+        g.onsuccess=function(){if(done)return;clearTimeout(t);var v=g.result;
+          if(v&&typeof v.ver==='string'&&v.ver>VER&&typeof v.html==='string'&&v.html.indexOf("var VER='"+v.ver+"'")>=0){done=true;
+            try{sessionStorage.setItem('aroman-upd-from',VER);}catch(e){}
+            document.open();document.write(v.html);document.close();}
+          else fin();};
+        g.onerror=function(){clearTimeout(t);fin();};}catch(e){clearTimeout(t);fin();}};
+    }catch(e){clearTimeout(t);fin();}}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+})();
+</script>
+<script type="text/x-aroman" id="aro-main">
 
 'use strict';
 // ---------------------------------------------------------------- utils
@@ -680,6 +713,7 @@ const ICO_PATHS={
   moonF:'<path d="M10.8 2.2a6 6 0 1 0 3 9.8A5 5 0 0 1 10.8 2.2z" fill="currentColor"/>',
   potion:'<path d="M6 1.4h4M6.8 1.4v4.2L2.8 12.8c-.5 1 .2 2 1.2 2h8c1 0 1.7-1 1.2-2L9.2 5.6V1.4"/><path d="M4.3 10.2h7.4" stroke-width="1.1"/><path d="M4 12.6l.9-1.8h6.2l.9 1.8c.2.5-.1 1-.6 1H4.6c-.5 0-.8-.5-.6-1z" fill="currentColor" fill-opacity=".5" stroke="none"/>',
   cloud:'<path d="M4.4 12.6h7.4a2.8 2.8 0 0 0 .2-5.6 3.9 3.9 0 0 0-7.5-.7 3.2 3.2 0 0 0-.1 6.3z"/>',
+  pen:'<path d="M3 13l.6-2.8 7.6-7.6 2.2 2.2-7.6 7.6z" fill="currentColor" fill-opacity=".35"/><path d="M9.8 4l2.2 2.2M3 13l2.8-.6"/>',
   skull:'<path d="M8 1.6c-3.4 0-5.8 2.3-5.8 5.4 0 1.9.9 3.3 2.2 4.1v2.3h7.2v-2.3c1.3-.8 2.2-2.2 2.2-4.1 0-3.1-2.4-5.4-5.8-5.4z" fill="currentColor" fill-opacity=".35"/><circle cx="5.7" cy="7.4" r="1.25" fill="currentColor" stroke="none"/><circle cx="10.3" cy="7.4" r="1.25" fill="currentColor" stroke="none"/><path d="M8 9.4l-.7 1.3h1.4zM6.6 13.4v1.2M9.4 13.4v1.2" stroke-width="1.1"/>',
   torii:'<path d="M1.2 3.6c2.3.8 4.5 1.1 6.8 1.1s4.5-.3 6.8-1.1"/><path d="M2.8 6.8h10.4M4.6 4.9v9.7M11.4 4.9v9.7M8 4.7v2.1"/>',
   jungle:'<path d="M1.8 6.6C1.8 3.7 4.5 1.6 8 1.6s6.2 2.1 6.2 5c0 1.1-.9 1.8-2 1.5-.9.9-2.5 1.4-4.2 1.4s-3.3-.5-4.2-1.4c-1.1.3-2-.4-2-1.5z" fill="currentColor" fill-opacity=".45"/><path d="M8 9.5v5.1M5.4 14.6h5.2"/><path d="M3.2 8.2v3.2M12.8 8.2v2.4M10.3 9.4v1.6" stroke-width="1.1"/>',
@@ -4499,7 +4533,7 @@ function updatePlayer(dt){
       const aj=!jump&&settings.autoJump!==false&&p.onGround&&!p.sneak&&wl>0.3&&!eating.on&&state==='play'&&(p.ajT||0)<=0&&autoJumpCheck(p,ajx,ajz);
       if(aj)p.ajT=0.25;
       const coyote=!p.onGround&&jump&&!p.jumped&&(p.airT||0)<0.1&&p.vel[1]<=0.5&&!p.flying;
-      if((jump||aj)&&(p.onGround||coyote)){p.jumped=true;JB.t=-1;const sw=Math.sin(p.walk||0);p.jumpLead=sw>0.15?1:sw<-0.15?-1:-(p.jumpLead||-1);p.vel[1]=(STICKY[under]?4.6:JUMP_V)+fxLvl('jump_boost')*1.6-14*dt;if(p.sprint&&jump&&wl>0.3){const u=speed*wl,cur=Math.hypot(p.vel[0],p.vel[2]),sp=Math.min(SPRINT_AIR*fxSpd,cur+0.9);if(u>0.01){p.vel[0]=wx/u*sp;p.vel[2]=wz/u*sp;}p.sjump=true;}p.onGround=false;p.exh+=p.sprint?0.2:0.05;sfx.jump(world.getBlock(Math.floor(p.pos[0]),Math.floor(p.pos[1]-0.2),Math.floor(p.pos[2])));}
+      if((jump||aj)&&(p.onGround||coyote)){p.jumped=true;p.exh+=p.sprint?0.2:0.05;JB.t=-1;const sw=Math.sin(p.walk||0);p.jumpLead=sw>0.15?1:sw<-0.15?-1:-(p.jumpLead||-1);p.vel[1]=(STICKY[under]?4.6:JUMP_V)+fxLvl('jump_boost')*1.6-14*dt;if(p.sprint&&jump&&wl>0.3){const u=speed*wl,cur=Math.hypot(p.vel[0],p.vel[2]),sp=Math.min(SPRINT_AIR*fxSpd,cur+0.9);if(u>0.01){p.vel[0]=wx/u*sp;p.vel[2]=wz/u*sp;}p.sjump=true;}p.onGround=false;p.exh+=p.sprint?0.2:0.05;sfx.jump(world.getBlock(Math.floor(p.pos[0]),Math.floor(p.pos[1]-0.2),Math.floor(p.pos[2])));}
     }
   }
   if(!p.flying&&!(p.inWater&&p.sprint)){
@@ -4519,10 +4553,10 @@ function updatePlayer(dt){
   p.hh=p.swimFast?0.6:1.8;
   const wasGround=p.onGround,vyB=p.vel[1];
   const dy=physStep(p,dt,p.sneak);if(p.onGround){p.airT=0;p.jumped=false;}else p.airT=(p.airT||0)+dt;if(p.halfG){p.halfG=false;if(!p.onGround)p.vel[1]-=14*dt;}if(p.onGround||p.inWater||p.flying)p.sjump=false;
-  if(!p.onGround&&dy<0&&!liquid&&!p.flying)p.fall+=-dy;
+  if((!p.onGround||!wasGround)&&dy<0&&!liquid&&!p.flying)p.fall+=-dy;   // (the landing step counts too)
   if(p.onGround&&!wasGround&&!p.sneak&&vyB<-3){const bb=world.getBlock(Math.floor(p.pos[0]),Math.floor(p.pos[1]-0.2),Math.floor(p.pos[2]));
     if(BOUNCE[bb]){p.vel[1]=Math.min(-vyB*0.82,24);p.onGround=false;p.fall=0;sfx.slime&&sfx.slime(p.pos.slice(),2);}}
-  if(p.onGround&&!wasGround){if(p.windY!==undefined){p.fall=Math.max(0,p.windY-p.pos[1]);p.windY=undefined;}if(p.fall>0.6)sfx.land(p.fall,world.getBlock(Math.floor(p.pos[0]),Math.floor(p.pos[1]-0.2),Math.floor(p.pos[2])));if(p.fall>3.5+fxLvl('jump_boost')&&mode==='survival')hurt(Math.ceil(p.fall-3.5-fxLvl('jump_boost')),'fall');p.fall=0;}
+  if(p.onGround&&!wasGround){if(p.windY!==undefined){p.fall=Math.max(0,p.windY-p.pos[1]);p.windY=undefined;}if(p.fall>0.6)sfx.land(p.fall,world.getBlock(Math.floor(p.pos[0]),Math.floor(p.pos[1]-0.2),Math.floor(p.pos[2])));{const fd=Math.floor(p.fall-3-fxLvl('jump_boost')+0.05);if(fd>0&&mode==='survival')hurt(fd,'fall');}p.fall=0;}   // fall damage: (blocks fallen from the highest point) − 3, rounded down: walking off 4 → 1, jumping off 3 → 1, 23 → 20 (death)
   if(p.flying&&p.onGround&&!jump)p.flying=false;
   if(p.pos[1]<-20){if(mode==='survival')hurt(100,'void');else{p.pos[1]=H;p.vel[1]=0;}}
   const eyeB=world.getBlock(Math.floor(p.pos[0]),Math.floor(p.pos[1]+1.62),Math.floor(p.pos[2]));p.headWater=eyeB===B.WATER;
@@ -4553,7 +4587,6 @@ function survivalTick(dt){
   if(p.headWater&&!fxLvl('water_breathing')){p.air-=dt;if(p.air<=0){p.air=0;p.drownT-=dt;if(p.drownT<=0){p.drownT=1;hurt(2,'drown');}}}
   else{p.air=Math.min(15,p.air+dt*6);p.drownT=0;}
   if(p.inLava){p.lavaT-=dt;if(p.lavaT<=0){p.lavaT=0.5;hurt(4,'lava');}}else p.lavaT=0;
-  p.exh+=dt*0.012;
   while(p.exh>=4){p.exh-=4;if(p.sat>0)p.sat=Math.max(0,p.sat-1);else p.food=Math.max(0,p.food-1);}
   if(p.food>=18&&p.hp<maxHp()&&gameRules.naturalRegeneration){p.regenT+=dt;if(p.regenT>=3){p.regenT=0;p.hp=Math.min(20,p.hp+1);p.exh+=3;}}else p.regenT=0;
   if(p.food<=0){p.starveT+=dt;if(p.starveT>=4){p.starveT=0;if(p.hp>1)hurt(1,'starve');}}else p.starveT=0;
@@ -7573,7 +7606,7 @@ function addEffect(e,name,lvl,t){
   if(name==='instant_damage'){if(e===player)hurt(6<<Math.min(lvl,4),'magic');else if(e.def&&e.def.burn){e.hp=Math.min(e.maxHp,e.hp+(4<<lvl));}else mobHurt(e,6<<Math.min(lvl,4),null);return true;}
   const cur=e.fx[name];if(cur&&cur.lvl>lvl&&cur.t>t)return true;
   e.fx[name]={lvl,t:t||30,max:t||30,tick:0};
-  if(e===player&&name==='absorption')player.absorb=Math.max(player.absorb||0,4*(lvl+1));
+  if(e===player&&name==='absorption'){player.absorb=Math.max(player.absorb||0,4*(lvl+1));if(typeof renderStats==='function')renderStats();}
   if(e===player)renderEffects();
   return true;
 }
@@ -7586,7 +7619,7 @@ function tickEffects(e,dt,isP){
     else if(k==='regeneration'){const p=2.5/(f.lvl+1);if(f.tick>=p){f.tick=0;if(isP){if(player.hp<maxHp()){player.hp++;renderStats();}}else e.hp=Math.min(e.maxHp,e.hp+1);}}
     else if(k==='saturation'&&isP){if(f.tick>=0.05){f.tick=0;player.food=Math.min(20,player.food+f.lvl+1);player.sat=Math.min(player.food,player.sat+(f.lvl+1)*2);renderStats();}}
     else if(k==='hunger'&&isP)player.exh+=0.1*(f.lvl+1)*dt*20*0.05;
-    if(f.t<=0){delete e.fx[k];changed=true;if(isP&&k==='absorption')player.absorb=0;}
+    if(f.t<=0){delete e.fx[k];changed=true;if(isP&&k==='absorption'){player.absorb=0;renderStats();}}
   }
   if(isP){effT-=dt;if(changed||effT<=0){effT=1;renderEffects();}}
 }
@@ -8983,6 +9016,8 @@ function buildStatIcons(){
   const empty=heart.map(r=>r.replace(/[RW]/g,'E'));
   const hp={X:[40,0,0],R:[222,30,34],W:[255,170,170],E:[60,24,24,200]};
   STAT.hFull=pix(heart,hp);STAT.hHalf=pix(half,hp);STAT.hEmpty=pix(empty,hp);
+  // 衝撃吸収 (absorption): golden hearts above the red ones; they are lost first
+  const yp={X:[74,52,0],R:[238,196,36],W:[255,246,176]};STAT.yFull=pix(heart,yp);STAT.yHalf=pix(heart.map(r=>[...r].map((ch,x)=>(ch==='R'||ch==='W')&&x>4?'.':ch).join('')),yp);
   const oni=['....X....','...XWX...','..XWWWX..','.XWWWWWX.','.XWWWWWX.','XWNNNNNWX','XWNNNNNWX','XWNNNNNWX','.XXXXXXX.'];
   const op={X:[60,60,60],W:[246,246,240],N:[34,50,36],E:[70,70,70,170]};
   STAT.fFull=pix(oni,op);STAT.fHalf=pix(oni.map(r=>[...r].map((ch,x)=>(ch==='W'||ch==='N')&&x>4?'E':ch).join('')),op);STAT.fEmpty=pix(oni.map(r=>r.replace(/[WN]/g,'E')),op);
@@ -8993,8 +9028,11 @@ function renderStats(){
   const hs=$('hearts'),fs=$('foods'),bs=$('bubbles');
   if(!surv){hs.innerHTML='';fs.innerHTML='';bs.innerHTML='';return;}
   const p=player;let h='',f='',b='';
+  const ab=Math.ceil(p.absorb||0);
+  if(ab>0){h+='<div class="abs">';for(let i=0;i*2<ab;i++){const v=ab-i*2;h+=`<span class="ic" style="background-image:url(${v>=2?STAT.yFull:STAT.yHalf})"></span>`;}h+='</div><div>';}
   for(let i=0;i<10;i++){const v=p.hp-i*2;h+=`<span class="ic" style="background-image:url(${v>=2?STAT.hFull:v>=1?STAT.hHalf:STAT.hEmpty})"></span>`;
     const w=p.food-i*2;f+=`<span class="ic" style="background-image:url(${w>=2?STAT.fFull:w>=1?STAT.fHalf:STAT.fEmpty})"></span>`;}
+  if(ab>0)h+='</div>';
   if(p.air<15){const n=Math.ceil(p.air/1.5);for(let i=0;i<n;i++)b+=`<span class="ic" style="background-image:url(${STAT.bubble})"></span>`;}
   if(hs._v!==h){hs.innerHTML=h;hs._v=h;}if(fs._v!==f){fs.innerHTML=f;fs._v=f;}if(bs._v!==b){bs.innerHTML=b;bs._v=b;}
 }
@@ -10060,6 +10098,7 @@ function sanitizeState(s){
   if(!s||typeof s!=='object'||!Array.isArray(s.p)||s.p.length!==3)return null;
   const p=s.p.map(Number);if(!p.every(isFinite))return null;
   return{p:[clamp(p[0],-3e6,3e6),clamp(p[1],-64,512),clamp(p[2],-3e6,3e6)],y:num(s.y),x:clamp(num(s.x),-1.6,1.6),h:validItem(s.h|0)?s.h|0:0,k:clamp(s.k|0,0,5),a:s.a|0,d:clamp(s.d|0,0,2),
+    u:typeof s.u==='string'&&/^[A-Za-z0-9]{1,20}$/.test(s.u)?s.u:'',fc:typeof s.fc==='string'&&/^\d{6}$/.test(s.fc)?s.fc:'',
     vi:clamp(s.vi|0,0,32),cs:typeof s.cs==='string'&&/^s[a-z0-9]{4,14}$/.test(s.cs)?s.cs:'',sd:typeof s.sd==='string'&&s.sd.length<=6000&&/^[A-Za-z0-9+/=]+$/.test(s.sd)?s.sd:'',
     hp:clamp(s.hp|0,0,40),rd:clamp(s.rd|0,0,1e7),dd:s.dd?1:0,sp:clamp(s.sp|0,0,2),kb:typeof s.kb==='string'&&s.kb.length<=64?s.kb:'',lf:clamp(s.lf|0,0,1e7),ms:sanitizeMS(s.ms)};
 }
@@ -10299,7 +10338,7 @@ function wireNet(net){
     for(const q of list){
       let r=MP.remotes.get(q.id);
       if(!r){r={id:q.id,name:'',pos:q.s.p.slice(),tgt:q.s.p.slice(),yaw:q.s.y,tyaw:q.s.y,pitch:q.s.x,bodyYaw:q.s.y,walk:0,amp:0,swing:0,sneak:false,held:0,skin:0,ready:true,el:null,last:now};MP.remotes.set(q.id,r);}
-      if(q.n)r.name=q.n;r.d=q.s.d|0;if(r.holdT>0)r.pend=q.s.p;else r.tgt=q.s.p;r.tyaw=q.s.y;r.pitch=q.s.x;r.held=q.s.h;r.skin=q.s.k;r.vi=q.s.vi|0;r.cs=q.s.cs||'';if(q.s.cs&&q.s.sd&&typeof cskRemember==='function')cskRemember(q.s.cs,q.s.sd);r.hp=q.s.hp;r.rd=q.s.rd;r.dd=q.s.dd;r.sp=q.s.sp;r.kb=q.s.kb;r.lf=q.s.lf|0;r.ms=q.s.ms;
+      if(q.n)r.name=q.n;r.d=q.s.d|0;if(r.holdT>0)r.pend=q.s.p;else r.tgt=q.s.p;r.tyaw=q.s.y;r.pitch=q.s.x;r.held=q.s.h;r.skin=q.s.k;r.vi=q.s.vi|0;r.uid=q.s.u||'';r.frc=q.s.fc||'';r.cs=q.s.cs||'';if(q.s.cs&&q.s.sd&&typeof cskRemember==='function')cskRemember(q.s.cs,q.s.sd);r.hp=q.s.hp;r.rd=q.s.rd;r.dd=q.s.dd;r.sp=q.s.sp;r.kb=q.s.kb;r.lf=q.s.lf|0;r.ms=q.s.ms;
       {const P=q.s.p,o=r.rxP;if(!o||o[0]!==P[0]||o[1]!==P[1]||o[2]!==P[2]||now-r.rxT>300){if(o){const g=Math.max(0.04,(now-r.rxT)/1000),v=[(P[0]-o[0])/g,(P[1]-o[1])/g,(P[2]-o[2])/g];r.vel=Math.hypot(v[0],v[2])>24?[0,0,0]:v;}r.rxP=P.slice();r.rxT=now;}}r.sneak=!!(q.s.a&2);r.eat=!!(q.s.a&4);r.aim=!!(q.s.a&8);r.raise=!!(q.s.a&16);r.swimT=(q.s.a&32)?1:(q.s.a&64)?0.55:0;if((q.s.a&1)&&r.swing<=0)r.swing=1;{const hb=!!(q.s.a&128);if(hb&&!r.hb&&!(r.hurtT>0.12)&&typeof remoteHurtFx==='function')remoteHurtFx(r);r.hb=hb;}r.last=now;
     }
   });
@@ -10342,7 +10381,7 @@ function remoteProj(b){const d=Math.hypot(b.v[0],b.v[1],b.v[2])||1;
 function mpChat(t){if(MP.active)mpNet().chat(t);}
 function mpTick(dt){
   if(!MP.active)return;const net=mpNet();
-  net.sendPos({p:player.pos.map(v=>Math.round(v*100)/100),y:Math.round(player.yaw*1000)/1000,x:Math.round(player.pitch*1000)/1000,h:heldId(),k:settings.skin,a:(swingP<0.7?1:0)|(player.sneak?2:0)|(eating.on?4:0)|(((charge.on&&kindOf(charge.id)!=='trident')||slotLoaded(inv[sel]))?8:0)|(charge.on&&kindOf(charge.id)==='trident'?16:0)|((player.swimAmt||0)>0.8?32:(player.swimAmt||0)>0.3?64:0)|(player.hurtT>0?128:0),d:curDim,vi:typeof vipWire==='function'?vipWire():0,cs:typeof cskWire==='function'?cskWire().cs:'',sd:typeof cskWire==='function'?cskWire().sd:'',...(typeof mpStateExtra==='function'?mpStateExtra():null)});
+  net.sendPos({u:typeof myIdRaw==='function'?myIdRaw():'',fc:typeof frD==='function'?frD().code:'',p:player.pos.map(v=>Math.round(v*100)/100),y:Math.round(player.yaw*1000)/1000,x:Math.round(player.pitch*1000)/1000,h:heldId(),k:settings.skin,a:(swingP<0.7?1:0)|(player.sneak?2:0)|(eating.on?4:0)|(((charge.on&&kindOf(charge.id)!=='trident')||slotLoaded(inv[sel]))?8:0)|(charge.on&&kindOf(charge.id)==='trident'?16:0)|((player.swimAmt||0)>0.8?32:(player.swimAmt||0)>0.3?64:0)|(player.hurtT>0?128:0),d:curDim,vi:typeof vipWire==='function'?vipWire():0,cs:typeof cskWire==='function'?cskWire().cs:'',sd:typeof cskWire==='function'?cskWire().sd:'',...(typeof mpStateExtra==='function'?mpStateExtra():null)});
   if(MP.pending.length){const e=MP.pending;MP.pending=[];for(let i=0;i<e.length;i+=8000)net.sendEdits(e.slice(i,i+8000));}
   const now=performance.now(),k=1-Math.exp(-18*dt);
   for(const r of MP.remotes.values()){
@@ -10366,7 +10405,7 @@ function updateNameplates(){
   const box=$('nameplates');
   for(const r of MP.remotes.values()){
     if(!r.el){r.el=document.createElement('div');r.el.className='np';box.appendChild(r.el);}
-    const nm=r.name||'プレイヤー';if(r.el.textContent!==nm)r.el.textContent=nm;
+    const nm=r.name||'プレイヤー';if(!r.el._k&&r.el.textContent!==nm)r.el.textContent=nm;   // (89zt_names.js writes it with the @ID)
     const s=project(r.pos[0],r.pos[1]+(r.sneak?1.85:2.05),r.pos[2]);
     const far=Math.hypot(r.pos[0]-eye[0],r.pos[2]-eye[2])>64||(r.d|0)!==curDim;
     if(!s||far){r.el.style.display='none';continue;}
@@ -17689,15 +17728,25 @@ function frClean(pr){if(!pr||pr.g!=='aro')return null;const c=frCode(pr.c);if(!c
 // a painted skin in someone's presence: remember its pixels (the hash must match them)
 function frSkinIn(pr){const h=typeof pr.cs==='string'&&/^s[a-z0-9]{4,14}$/.test(pr.cs)?pr.cs:'';if(h&&typeof pr.sd==='string'&&pr.sd.length<=6000&&typeof cskRemember==='function')cskRemember(h,pr.sd);return h;}
 function frPeer(c){let best=null;for(const p of FRN.peers.values())if(p&&p.c===c&&(!best||(p.s==='p'&&best.s!=='p')||(p.r&&!best.r)))best=p;return best;}
-async function frLobbyInit(){if(FRN.ns||FRN.starting)return;FRN.starting=true;
-  // claude.ai's shared room when there is one; anywhere else (the downloaded file, your own site) friends meet over PeerJS
-  let ns=null;try{ns=await RoomNet.available();}catch(e){}if(!ns){try{ns=await flpStart();}catch(e){ns=null;}if(ns)FRN.peerLobby=true;}
-  FRN.starting=false;if(FRN.ns||!ns||typeof ns.presence!=='function'||typeof ns.onPeers!=='function')return;FRN.ns=ns;
-  try{ns.onPeers(ch=>{
-    for(const p of ch.left||[])if(!p.sameTab)FRN.peers.delete(p.peer);
-    for(const p of ch.peers||[]){if(p.sameTab)continue;const q=frClean(p.presence);if(q)FRN.peers.set(p.peer,q);else FRN.peers.delete(p.peer);}
-    frOnPeers();});}catch(e){FRN.ns=null;return;}
-  frPublish(true);frRenderSoon();}
+// Both ways of meeting run at once: claude.ai's shared room (everyone with this page open on claude.ai) AND PeerJS
+// (anyone anywhere — the downloaded file, another site, claude.ai too). Before, a page used only one of them, so a
+// friend on claude.ai and a friend with the downloaded file never saw each other: requests never arrived, nothing
+// could be approved, and nobody could go into the other's world. Everyone is now heard on whichever way reaches them
+// (the same person heard on both counts once), my presence goes out on both, and going into a world uses the way that
+// world was opened on.
+async function frLobbyInit(){if(FRN.starting||FRN.ns)return;FRN.starting=true;FRN.nets=[];
+  FRN.ns={presence(o){return Promise.all(FRN.nets.map(([,n])=>Promise.resolve(n.presence(o)).catch(()=>{if(o.img){FRN.noImg=true;FRN.thumb='';}else if(o.sd)FRN.noSkin=true;FRN.pubKey='';})));}};
+  const add=(t,n)=>{if(!n||typeof n.presence!=='function'||typeof n.onPeers!=='function')return;FRN.nets.push([t,n]);
+    if(t==='r')FRN.hasRoom=true;else FRN.hasPeer=true;FRN.peerLobby=!FRN.hasRoom&&FRN.hasPeer;
+    try{n.onPeers(ch=>{
+      for(const p of ch.left||[])if(!p.sameTab)FRN.peers.delete(t+':'+p.peer);
+      for(const p of ch.peers||[]){if(p.sameTab)continue;const q=frClean(p.presence);if(q){q.via=t;FRN.peers.set(t+':'+p.peer,q);}else FRN.peers.delete(t+':'+p.peer);}
+      frOnPeers();});}catch(e){}
+    FRN.pubKey='';frPublish(true);frRenderSoon();};
+  const a=RoomNet.available().then(n=>add('r',n)).catch(()=>{}),b=flpStart().then(n=>add('p',n)).catch(()=>{});
+  await Promise.all([a,b]);FRN.starting=false;frRenderSoon();}
+// which way a friend's world can be reached from here
+function frCanReach(rk){return rk==='peer'?typeof Peer==='function':!!FRN.hasRoom;}
 function frWorldInfo(){const w=(typeof worlds!=='undefined'&&worlds[0])||world,cm=mode==='creative'?'クリエイティブ':'サバイバル';
   if(MP.active&&!MP.isHost)return{n:MPX.hostWn||'フレンドのワールド',d:(MPX.hostHn?MPX.hostHn+' のワールドで遊んでいます':'フレンドのワールドで遊んでいます'),i:'users'};
   if(w.arena)return{n:mpxWorldName(),d:typeof DUEL!=='undefined'&&DUEL.mode==='ffa'?'個人戦（飛び入りOK）':DUEL.on&&DUEL.phase==='wait'?'対戦相手を待っています':'1v1で対戦中',i:'target'};
@@ -17727,6 +17776,9 @@ function frOnPeers(){const d=frD(),now=Date.now();let ch=false;
     if(!f&&asked&&(p.ok.includes(d.code)||p.rq.includes(d.code))){d.list.push({c:p.c,n:p.n,k:p.k,at:now});d.out=d.out.filter(o=>o.c!==p.c);d.rm=d.rm.filter(r=>r.c!==p.c);
       if(p.rq.includes(d.code))FRN.ok.set(p.c,now);ch=true;toast(p.n+' さんとフレンドになりました');frSetStatus('');try{sfx.join();}catch(e){}}
     else if(f&&(f.n!==p.n||f.k!==p.k)){f.n=p.n;f.k=p.k;ch=true;}
+    // a new request to me: say so wherever I am (once per person per page)
+    if(!f&&p.rq.includes(d.code)&&!d.ign.includes(p.c)&&!asked){FRN.told=FRN.told||new Set();if(!FRN.told.has(p.c)){FRN.told.add(p.c);
+      toast(p.n+' さんからフレンド申請が届きました（「フレンド」で承認できます）');try{sfx.join();}catch(e){}}}
     // a friend wants to come into my world: open it for them
     if(f&&p.jw===d.code&&now-p.jt<30000)frHostFor(p);}
   if(ch){frSaveLocal();frDbSave();frPublish(true);}
@@ -17736,7 +17788,7 @@ function frHostCheck(){if(!FRN.ns||MP.active||FRN.hosting)return;const d=frD(),n
   for(const p of FRN.peers.values()){if(!p||p.c===d.code)continue;if(p.jw===d.code&&now-p.jt<30000&&d.list.some(x=>x.c===p.c)){frHostFor(p);return;}}}
 setInterval(()=>{try{frHostCheck();}catch(e){}},1000);
 function frHostFor(p){if(MP.active||FRN.hosting||!frJoinable()||performance.now()-FRN.hostT<12000)return;
-  FRN.hostT=performance.now();FRN.hosting=true;MP.kind=FRN.peerLobby?'peer':'room';
+  FRN.hostT=performance.now();FRN.hosting=true;MP.kind=p.via==='r'&&FRN.hasRoom?'room':'peer';   // open it the way they hear me
   startHosting(false).then(ok=>{FRN.hosting=false;if(ok){addChat('',p.n+' さんがあなたのワールドに来ます（ルーム '+MP.code+'）',true);frPublish(true);}}).catch(()=>{FRN.hosting=false;});}
 
 // ---- going into a friend's world, and out again (the pause menu)
@@ -17745,14 +17797,13 @@ function frSetStatus(t){FRN.status=t||'';const e=document.getElementById('fr-sta
 async function frJoin(c){const p=frPeer(c);
   if(!p){frSetStatus('オフラインです');return;}
   if(!p.r&&!p.j){frSetStatus(p.s==='p'?'いまは入れません（相手が「フレンドが自分のワールドに入れる」をオフにしているか、1v1の対戦中です）':'相手はタイトル画面にいます');return;}
-  if(p.r&&p.rk==='peer'&&!FRN.peerLobby){frSetStatus('相手は PeerJS でつないでいます。ルームコード '+p.r+' で参加してください');return;}
-  if(p.r&&p.rk==='room'&&FRN.peerLobby){frSetStatus('相手は claude.ai の共有ルームでつないでいます。claude.ai で開いて参加してください');return;}
+  if(p.r&&!frCanReach(p.rk)){frSetStatus(p.rk==='room'?'相手は claude.ai の共有ルームでワールドを開いています。claude.ai で同じページを開いて参加してください':'相手のワールドにつなげません（PeerJS が読み込めていません）');return;}
   if(MP.active&&MP.code===p.r){frSetStatus('もう同じワールドにいます');return;}
   if(state!=='title'){quitToTitle();await frSleep(150);openFriends();}
   if(p.r){frGo(p.r,p.n,p.rk);return;}
   FRN.want={c,t:Date.now()};frPublish(true);frSetStatus('「'+p.n+'」さんのワールドを開いてもらっています…');}
 function frWantCheck(){const W=FRN.want;if(!W)return;const p=frPeer(W.c);
-  if(p&&p.r&&p.rk===(FRN.peerLobby?'peer':'room')){FRN.want=null;frPublish(true);frGo(p.r,p.n,p.rk);return;}
+  if(p&&p.r&&frCanReach(p.rk)){FRN.want=null;frPublish(true);frGo(p.r,p.n,p.rk);return;}
   if(Date.now()-W.t>16000){FRN.want=null;frPublish(true);frSetStatus('応答がありません。相手がワールドで遊んでいるか確かめて、もう一度ためしてください');}}
 setInterval(()=>{if(FRN.want)frWantCheck();},500);
 async function frGo(code,name,kind){frSetStatus('「'+(name||'フレンド')+'」さんのワールドに入っています…');
@@ -17857,7 +17908,7 @@ function frRender(){if(!document.getElementById('friends'))return;const d=frD();
   {const h=document.getElementById('fr-near-h');if(h)h.textContent=FRN.peerLobby?'つながっている人（申請してくれた人など）':'このページを開いている人';}
   $('fr-mycode').textContent=d.code;
   $('fr-open-on').classList.toggle('on',!!d.open);$('fr-open-off').classList.toggle('on',!d.open);
-  $('fr-note').textContent=!FRN.ns?'フレンドの状態は、claude.ai でこのページを開いているときに届きます（いまは見られません）。フレンドの一覧はこの端末に保存されています。'
+  $('fr-note').textContent=!(FRN.nets&&FRN.nets.length)?'いまはフレンドとつながれません（インターネットにつながっているか確かめてください。つながるとすぐに届きます）。フレンドの一覧はこの端末に保存されています。'
     :FRN.dbOn&&!FRN.dbRO?'フレンドは claude.ai のこのリンクに保存されます。同じリンクを開けば、ほかの端末でも同じフレンドが出ます。'
     :'フレンドはこの端末のブラウザに保存されています（このリンクの権限が「閲覧のみ」のときは、claude.ai 側には保存できません）。';
   // requests to me
@@ -17895,7 +17946,7 @@ function frRender(){if(!document.getElementById('friends'))return;const d=frD();
     const t=document.createElement('div');t.className='fr-t';t.textContent=p.n;const sm=document.createElement('small');sm.textContent=(p.s==='p'&&p.w?p.w.n:'タイトル画面')+' ・ コード '+p.c;t.appendChild(sm);
     const a=document.createElement('button');a.className='small';const asked=d.out.some(o=>o.c===p.c);a.innerHTML=asked?'申請中':ico('userAdd')+' 申請';a.disabled=asked;a.onclick=()=>frRequest(p.c,p.n);
     row.append(cv,t,a);N.appendChild(row);}
-  if(!n){const e=document.createElement('div');e.className='fr-empty';e.textContent=FRN.ns?'いまはほかにだれもいません':'claude.ai でこのページを開いているときに表示されます';N.appendChild(e);}}
+  if(!n){const e=document.createElement('div');e.className='fr-empty';e.textContent=FRN.nets&&FRN.nets.length?'いまはほかにだれもいません':'claude.ai でこのページを開いているときに表示されます';N.appendChild(e);}}
 function frBadge(){const b=document.getElementById('btn-friends');if(!b)return;const d=frD();let req=0,on=0;const seen=new Set();
   for(const p of FRN.peers.values()){if(!p||seen.has(p.c))continue;seen.add(p.c);if(p.rq.includes(d.code)&&!frIsF(p.c)&&!d.ign.includes(p.c))req++;if(frIsF(p.c)&&p.s==='p')on++;}
   const t=req?String(req):on?'':'' ;let e=b.querySelector('.frb');if(!req){if(e)e.remove();}else{if(!e){e=document.createElement('span');e.className='frb';b.appendChild(e);}e.textContent=t;}
@@ -18911,6 +18962,153 @@ function logoBuild(){
 }
 // (after the boot has drawn the texture sheet)
 setTimeout(()=>{try{logoBuild();}catch(e){console.warn("logo",e);}},0);
+
+// ================================================================ 表示名 and @ID
+// Before マルチプレイ or フレンド opens for the first time, a screen asks for a display name (it must be filled in);
+// once saved it is not asked again (it can be changed later from the friend screen).
+// Everyone also has an ID made from the name they chose themselves, written in roman letters after an @:
+// アロマン → @Aroman, けい → @Kei. A name with kanji needs its reading (in kana or roman letters) for the ID.
+// The ID is shown under the display name everywhere names are listed (friends, requests, people online, the name
+// over a player's head). A friend's display name can be changed to anything you like, on your side only; the ID
+// under it stays the one they chose.
+const ROMA_K={あ:'a',い:'i',う:'u',え:'e',お:'o',か:'ka',き:'ki',く:'ku',け:'ke',こ:'ko',さ:'sa',し:'shi',す:'su',せ:'se',そ:'so',た:'ta',ち:'chi',つ:'tsu',て:'te',と:'to',
+  な:'na',に:'ni',ぬ:'nu',ね:'ne',の:'no',は:'ha',ひ:'hi',ふ:'fu',へ:'he',ほ:'ho',ま:'ma',み:'mi',む:'mu',め:'me',も:'mo',や:'ya',ゆ:'yu',よ:'yo',ら:'ra',り:'ri',る:'ru',れ:'re',ろ:'ro',
+  わ:'wa',ゐ:'i',ゑ:'e',を:'o',ん:'n',が:'ga',ぎ:'gi',ぐ:'gu',げ:'ge',ご:'go',ざ:'za',じ:'ji',ず:'zu',ぜ:'ze',ぞ:'zo',だ:'da',ぢ:'ji',づ:'zu',で:'de',ど:'do',
+  ば:'ba',び:'bi',ぶ:'bu',べ:'be',ぼ:'bo',ぱ:'pa',ぴ:'pi',ぷ:'pu',ぺ:'pe',ぽ:'po',ぁ:'a',ぃ:'i',ぅ:'u',ぇ:'e',ぉ:'o',ゔ:'vu'};
+const ROMA_Y={ゃ:'a',ゅ:'u',ょ:'o'};
+// kana (hiragana or katakana) and roman letters → "Aroman"; anything else is left out. '' if nothing is left.
+function romaId(src){
+  let s=String(src||'').normalize('NFKC').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+  let out='',dbl=false;
+  for(let i=0;i<s.length;i++){const c=s[i],n=s[i+1];
+    if(/[A-Za-z0-9]/.test(c)){out+=c;continue;}
+    if(c==='っ'){dbl=true;continue;}
+    if(c==='ー'){const v=out.match(/[aeiou]$/);if(v)out+=v[0];continue;}
+    let r=ROMA_K[c];if(!r)continue;
+    if(n&&ROMA_Y[n]&&r.length>=2&&/i$/.test(r)){r=(r==='shi'?'sh':r==='chi'?'ch':r==='ji'?'j':r.slice(0,-1)+'y')+ROMA_Y[n];i++;}
+    else if((n==='ぁ'||n==='ぃ'||n==='ぇ'||n==='ぉ')&&(r==='fu'||r==='vu'||r==='te'||r==='de')){r=(r==='te'?'t':r==='de'?'d':r[0])+ROMA_K[n];i++;}
+    if(dbl){r=(r.startsWith('ch')?'t':r[0])+r;dbl=false;}
+    if(r==='n'&&n&&/[あいうえおやゆよ]/.test(n))r="n'";
+    out+=r;}
+  out=out.replace(/'/g,'').slice(0,20);
+  return out?out[0].toUpperCase()+out.slice(1):'';}
+function myIdRaw(){return romaId(settings.idYomi||settings.name||'');}
+function myId(){const r=myIdRaw();return r?'@'+r:'';}
+const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9]{1,20}$/.test(v)?v:'';
+
+// ---- the screen
+function nameScreen(){let el=document.getElementById('namescreen');if(el)return el;
+  el=document.createElement('div');el.id='namescreen';el.className='screen dim hidden';
+  el.innerHTML=`<div class="dialog" style="max-width:440px">
+    <h2>${ico('users')} 表示名を決めよう</h2>
+    <p class="note" style="text-align:left">マルチプレイとフレンドでは、この名前がほかの人に見えます。入れて保存すると、次からは聞かれません。</p>
+    <label class="nm-l">表示名（ニックネーム）</label><input id="nm-name" maxlength="16" autocomplete="off" placeholder="例：アロマン">
+    <label class="nm-l">ID のよみ <small>（ひらがな・カタカナ・英字。漢字の名前のときは必要です）</small></label><input id="nm-yomi" maxlength="20" autocomplete="off" placeholder="空なら表示名から作ります">
+    <div id="nm-prev" class="nm-prev"></div><div id="nm-err" class="nm-err"></div>
+    <div class="row"><button id="nm-cancel" class="small">もどる</button><button id="nm-save">${ico('check')} 保存</button></div></div>`;
+  document.body.appendChild(el);SCREENS.push('namescreen');
+  const st=document.createElement('style');st.textContent=`#namescreen .nm-l{display:block;text-align:left;font-size:13px;color:#cdd;margin:10px 0 4px}#namescreen .nm-l small{color:#9ab;font-size:11px}
+    #namescreen input{width:100%;box-sizing:border-box;font-family:var(--ui-font);font-size:17px;padding:7px 9px}
+    #namescreen .nm-prev{margin:12px 0 4px;padding:8px 10px;border:2px solid #556;border-radius:6px;background:rgba(0,0,0,.25);text-align:left}
+    #namescreen .nm-prev b{display:block;font-size:17px}#namescreen .nm-prev span{color:#8fc8ff;font-size:13px}
+    #namescreen .nm-err{color:#ff9a8a;font-size:13px;min-height:1.3em;text-align:left}#namescreen .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+    .uid{display:block;color:#8fc8ff;font-size:11px;line-height:1.3}.np .uid{font-size:11px;text-align:center}`;document.head.appendChild(st);
+  const upd=()=>{const n=cleanName($('nm-name').value,true),y=$('nm-yomi').value.trim(),id=romaId(y||n),pv=$('nm-prev');pv.textContent='';
+    const b=document.createElement('b');b.textContent=n||'（表示名）';const s=document.createElement('span');s.textContent=id?'@'+id:'@ID（よみを入れてください）';pv.append(b,s);
+    $('nm-err').textContent='';return{n,y,id};};
+  $('nm-name').addEventListener('input',upd);$('nm-yomi').addEventListener('input',upd);
+  const save=()=>{const{n,y,id}=upd();
+    if(!n){$('nm-err').textContent='表示名を入れてください';$('nm-name').focus();return;}
+    if(!id){$('nm-err').textContent='ID のよみを、ひらがな・カタカナ・英字で入れてください';$('nm-yomi').focus();return;}
+    settings.name=n;settings.idYomi=y;settings.nameOK=true;saveSettings();try{$('mp-name').value=n;}catch(e){}
+    if(typeof frPublish==='function')try{FRN.pubKey='';frPublish(true);}catch(e){}
+    const go=el._next;el._next=null;toast('表示名を保存しました：'+n+'（@'+id+'）');if(go)go();else showScreen(el._back||'title');};
+  $('nm-save').onclick=save;$('nm-name').addEventListener('keydown',e=>{if(e.key==='Enter')save();});$('nm-yomi').addEventListener('keydown',e=>{if(e.key==='Enter')save();});
+  $('nm-cancel').onclick=()=>{el._next=null;showScreen(el._back||'title');};
+  return el;}
+function openNameScreen(next,back){const el=nameScreen();el._next=next||null;el._back=back||(state==='title'?'title':'pause');
+  $('nm-name').value=settings.nameOK?settings.name:'';$('nm-yomi').value=settings.nameOK?(settings.idYomi||''):'';
+  $('nm-name').dispatchEvent(new Event('input'));showScreen('namescreen');setTimeout(()=>{try{$('nm-name').focus();}catch(e){}},60);}
+// マルチプレイ and フレンド ask for the name first, once
+function needName(next,back){if(settings.nameOK&&cleanName(settings.name||'',true)&&myIdRaw()){next();return;}openNameScreen(next,back);}
+{const b=$('btn-multi');if(b){const o=b.onclick;b.onclick=function(){needName(()=>o.call(b),'title');};}}
+setTimeout(()=>{const f=document.getElementById('btn-friends');if(f){const o=f.onclick;f.onclick=function(){needName(()=>o.call(f),'title');};}
+  const pf=document.getElementById('btn-pause-friends');if(pf){const o=pf.onclick;pf.onclick=function(){needName(()=>o.call(pf),'pause');};}
+  const pm=document.getElementById('btn-open-mp');if(pm){const o=pm.onclick;pm.onclick=function(){needName(()=>o.call(pm),'pause');};}},0);
+// the name box in the multiplayer menu changes the saved name too (the ID follows unless a reading was given)
+{const i=document.getElementById('mp-name');if(i)i.addEventListener('change',()=>{const n=cleanName(i.value,true);if(n){settings.name=n;saveSettings();}});}
+
+// ---- the ID travels with the friend presence and the player state
+{const _m=frMine;frMine=function(){const o=_m.apply(this,arguments);o.i=myIdRaw();return o;};}
+{const _c=frClean;frClean=function(pr){const q=_c.apply(this,arguments);if(q)q.i=idOk(pr&&pr.i);return q;};}
+// a friend's ID is kept with them (shown while they are offline too); my own name for them is f.a
+{const _o=frOnPeers;frOnPeers=function(){const d=frD();let ch=false;for(const p of FRN.peers.values()){if(!p||!p.i)continue;const f=d.list.find(x=>x.c===p.c);if(f&&f.i!==p.i){f.i=p.i;ch=true;}}
+  if(ch)frSaveLocal();return _o.apply(this,arguments);};}
+// the friend screen: my own name and ID at the top (with a button to change them), each name with its @ID under it,
+// and a pencil on each friend to give them your own display name
+function frNameOf(c,fallback){const f=frD().list.find(x=>x.c===c);return(f&&f.a)||fallback||(f&&f.n)||'フレンド';}
+{const _r=frRender;frRender=function(){const r=_r.apply(this,arguments);try{frNamesDecorate();}catch(e){}return r;};}
+function frNamesDecorate(){const d=frD();
+  // me
+  let me=document.getElementById('fr-me');const code=document.getElementById('fr-mycode');
+  if(!me&&code){me=document.createElement('div');me.id='fr-me';me.style.cssText='display:flex;align-items:center;gap:8px;margin:4px 0 8px;text-align:left';
+    const box=code.closest('div')||code.parentNode;box.parentNode.insertBefore(me,box);}
+  if(me){me.textContent='';const t=document.createElement('div');t.style.flex='1';const b=document.createElement('b');b.textContent=myName();const u=document.createElement('span');u.className='uid';u.textContent=myId();t.append(b,u);
+    const e=document.createElement('button');e.className='small';e.innerHTML=ico('pen')+' 表示名を変える';e.onclick=()=>openNameScreen(()=>openFriends(FRN.from),'friends');me.append(t,e);}
+  // friends
+  const rows=[...document.querySelectorAll('#fr-list .fr-row')],list=d.list.map(f=>({f,p:frPeer(f.c)})).sort((a,b)=>(!!b.p-!!a.p)||((b.p&&b.p.s==='p')-(a.p&&a.p.s==='p'))||(b.f.at-a.f.at));
+  rows.forEach((row,i)=>{const it=list[i];if(!it)return;const{f,p}=it,nm=row.querySelector('.fr-nm');if(!nm)return;
+    const id=(p&&p.i)||f.i||'';nm.textContent=f.a||(p?p.n:f.n)||'フレンド';nm.title=f.a?('本人の表示名：'+((p?p.n:f.n)||'')):'';
+    if(id){const u=document.createElement('span');u.className='uid';u.textContent='@'+id;nm.appendChild(u);}
+    const pen=document.createElement('button');pen.className='small fr-pen';pen.title='この人の表示名を変える（自分にだけ）';pen.innerHTML=ico('pen');
+    pen.style.cssText='position:absolute;left:4px;top:4px;width:26px;height:26px;padding:0;min-width:0';
+    pen.onclick=e=>{e.stopPropagation();frRename(f,nm,p);};const l=row.querySelector('.fr-l');if(l){l.style.position='relative';l.appendChild(pen);}});
+  // requests and people online: @ID under the name
+  for(const sel of['#fr-reqs .fr-req','#fr-near .fr-near']){const ps=[...FRN.peers.values()];
+    for(const row of document.querySelectorAll(sel)){const t=row.querySelector('.fr-t');if(!t||t.querySelector('.uid'))continue;const sm=t.querySelector('small');
+      const m=sm&&/コード (\d{6})/.exec(sm.textContent);const p=m&&ps.find(q=>q&&q.c===m[1]);if(p&&p.i){const u=document.createElement('span');u.className='uid';u.textContent='@'+p.i;t.insertBefore(u,sm);}}}}
+function frRename(f,nm,p){const own=(p?p.n:f.n)||'';nm.textContent='';const i=document.createElement('input');i.value=f.a||own;i.maxLength=16;i.style.cssText='width:100%;box-sizing:border-box;font-size:13px';
+  const done=ok=>{if(ok){const v=cleanName(i.value,true);f.a=v&&v!==own?v:'';frSave();toast(f.a?'表示名を「'+f.a+'」にしました（自分にだけ見えます）':'本人の表示名に戻しました');}frRender();};
+  i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')done(true);if(e.key==='Escape')done(false);});i.addEventListener('blur',()=>done(true));i.addEventListener('click',e=>e.stopPropagation());
+  nm.appendChild(i);i.focus();i.select();}
+// the list in the store keeps my names for friends and their IDs
+{const _a=frAddFriend;frAddFriend=function(c,n,k){const r=_a.apply(this,arguments);const p=frPeer(frCode(c)),f=frD().list.find(x=>x.c===frCode(c));if(f&&p&&p.i&&!f.i){f.i=p.i;frSaveLocal();}return r;};}
+// toasts about friends use my own name for them
+// over a player's head: the name (my own name for them if they are a friend) and the @ID under it
+{const _u=updateNameplates;updateNameplates=function(){const r=_u.apply(this,arguments);if(!MP.active)return r;
+  for(const q of MP.remotes.values()){if(!q.el)continue;const id=q.uid||'',fc=q.frc||'',f=fc&&frD().list.find(x=>x.c===fc),nm=(f&&f.a)||q.name||'プレイヤー',k=nm+'|'+id;
+    if(q.el._k===k)continue;q.el._k=k;q.el.textContent=nm;if(id){const u=document.createElement('span');u.className='uid';u.textContent='@'+id;q.el.appendChild(u);}}
+  return r;};}
+
+// ================================================================ 自動アップデート (the game side; the starter is src/boot_update.html)
+// In the downloaded copy and on GitHub Pages: a minute after opening, then every 20 minutes, ask GitHub for the
+// newest version (version.json). If it is newer than this one, fetch it, keep it in the browser (IndexedDB), and
+// switch to it — at once if you are on the title screen, otherwise the next time you come back to the title.
+// The page on claude.ai doesn't do this (it is replaced there by each publish).
+const UPD={base:'https://raw.githubusercontent.com/syuu61300-art/Aromancraft/main/',got:'',busy:false,noDb:false};
+function updStore(ver,html){return new Promise((res,rej)=>{try{const rq=indexedDB.open('aroman-update',1);
+  rq.onupgradeneeded=()=>{try{rq.result.createObjectStore('page');}catch(e){}};rq.onerror=()=>rej(rq.error);
+  rq.onsuccess=()=>{try{const tx=rq.result.transaction('page','readwrite');tx.objectStore('page').put({ver,html,at:Date.now()},'latest');tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);}catch(e){rej(e);}};}catch(e){rej(e);}});}
+async function updCheck(){if(!window.AROMAN_UPD_ON||UPD.busy)return;UPD.busy=true;
+  try{const r=await fetch(UPD.base+'version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json(),v=String(j&&j.ver||'');
+    if(!/^\d{12}$/.test(v)||v<=String(window.AROMAN_VER||'')||v===UPD.got)return;
+    const h=await(await fetch(UPD.base+'index.html?t='+Date.now(),{cache:'no-store'})).text();
+    if(h.indexOf("var VER='"+v+"'")<0)return;   // not a whole page of that version: leave it
+    try{await updStore(v,h);}catch(e){UPD.noDb=true;}
+    UPD.got=v;updReady();}
+  catch(e){}finally{UPD.busy=false;}}
+function updVerText(v){v=String(v||'');return v.length===12?`${v.slice(0,4)}.${v.slice(4,6)}.${v.slice(6,8)} ${v.slice(8,10)}:${v.slice(10)}`:v;}
+function updReady(){if(!UPD.got)return;
+  if(UPD.noDb){message('新しいバージョン（'+updVerText(UPD.got)+'）があります：https://syuu61300-art.github.io/Aromancraft/ で開けます',6000);return;}
+  if(state==='title'){toast('新しいバージョン（'+updVerText(UPD.got)+'）に更新します…');setTimeout(()=>{if(state==='title')location.reload();},1200);}
+  else message('新しいバージョン（'+updVerText(UPD.got)+'）があります。タイトルに戻ると更新されます',4000);}
+{const _q=quitToTitle;quitToTitle=function(){const r=_q.apply(this,arguments);if(UPD.got&&!UPD.noDb)setTimeout(updReady,600);return r;};}
+if(window.AROMAN_UPD_ON){setTimeout(updCheck,4000);setInterval(updCheck,20*60e3);}
+// after switching: say so; and the version at the bottom of the title screen
+setTimeout(()=>{let from='';try{from=sessionStorage.getItem('aroman-upd-from')||'';sessionStorage.removeItem('aroman-upd-from');}catch(e){}
+  if(from)toast('最新版（'+updVerText(window.AROMAN_VER)+'）に自動アップデートしました');
+  const t=document.getElementById('title');if(t&&window.AROMAN_VER){const v=document.createElement('div');v.id='ver-tag';v.textContent='ver '+updVerText(window.AROMAN_VER)+(window.AROMAN_UPD_ON?'（自動アップデート）':'');
+    v.style.cssText='position:absolute;left:10px;bottom:9px;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none;text-shadow:1px 1px 0 #000';t.appendChild(v);}},300);
 
 // ---------------------------------------------------------------- chunk streaming
 const OFFSETS=[];for(let dz=-16;dz<=16;dz++)for(let dx=-16;dx<=16;dx++)OFFSETS.push([dx,dz,Math.hypot(dx,dz)]);OFFSETS.sort((a,b)=>a[2]-b[2]);
