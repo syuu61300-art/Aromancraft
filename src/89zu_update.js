@@ -26,4 +26,4 @@ if(window.AROMAN_UPD_ON){setTimeout(updCheck,4000);setInterval(updCheck,20*60e3)
 setTimeout(()=>{let from='';try{from=sessionStorage.getItem('aroman-upd-from')||'';sessionStorage.removeItem('aroman-upd-from');}catch(e){}
   if(from)toast('最新版（'+updVerText(window.AROMAN_VER)+'）に自動アップデートしました');
   const t=document.getElementById('title');if(t&&window.AROMAN_VER){const v=document.createElement('div');v.id='ver-tag';v.textContent='ver '+updVerText(window.AROMAN_VER)+(window.AROMAN_UPD_ON?'（自動アップデート）':'');
-    v.style.cssText='position:absolute;left:10px;bottom:9px;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none;text-shadow:1px 1px 0 #000';t.appendChild(v);}},300);
+    v.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:24px;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none;text-shadow:1px 1px 0 #000';t.appendChild(v);}},300);

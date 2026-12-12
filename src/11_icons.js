@@ -66,6 +66,7 @@ const ICO_PATHS={
   moonF:'<path d="M10.8 2.2a6 6 0 1 0 3 9.8A5 5 0 0 1 10.8 2.2z" fill="currentColor"/>',
   potion:'<path d="M6 1.4h4M6.8 1.4v4.2L2.8 12.8c-.5 1 .2 2 1.2 2h8c1 0 1.7-1 1.2-2L9.2 5.6V1.4"/><path d="M4.3 10.2h7.4" stroke-width="1.1"/><path d="M4 12.6l.9-1.8h6.2l.9 1.8c.2.5-.1 1-.6 1H4.6c-.5 0-.8-.5-.6-1z" fill="currentColor" fill-opacity=".5" stroke="none"/>',
   cloud:'<path d="M4.4 12.6h7.4a2.8 2.8 0 0 0 .2-5.6 3.9 3.9 0 0 0-7.5-.7 3.2 3.2 0 0 0-.1 6.3z"/>',
+  mail:'<rect x="1.5" y="3.5" width="13" height="9" rx="1" fill="currentColor" fill-opacity=".3"/><path d="M1.8 4l6.2 5 6.2-5"/>',
   pen:'<path d="M3 13l.6-2.8 7.6-7.6 2.2 2.2-7.6 7.6z" fill="currentColor" fill-opacity=".35"/><path d="M9.8 4l2.2 2.2M3 13l2.8-.6"/>',
   skull:'<path d="M8 1.6c-3.4 0-5.8 2.3-5.8 5.4 0 1.9.9 3.3 2.2 4.1v2.3h7.2v-2.3c1.3-.8 2.2-2.2 2.2-4.1 0-3.1-2.4-5.4-5.8-5.4z" fill="currentColor" fill-opacity=".35"/><circle cx="5.7" cy="7.4" r="1.25" fill="currentColor" stroke="none"/><circle cx="10.3" cy="7.4" r="1.25" fill="currentColor" stroke="none"/><path d="M8 9.4l-.7 1.3h1.4zM6.6 13.4v1.2M9.4 13.4v1.2" stroke-width="1.1"/>',
   torii:'<path d="M1.2 3.6c2.3.8 4.5 1.1 6.8 1.1s4.5-.3 6.8-1.1"/><path d="M2.8 6.8h10.4M4.6 4.9v9.7M11.4 4.9v9.7M8 4.7v2.1"/>',

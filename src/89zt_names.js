@@ -31,6 +31,8 @@ function myIdRaw(){return romaId(settings.idYomi||settings.name||'');}
 function myId(){const r=myIdRaw();return r?'@'+r:'';}
 const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9]{1,20}$/.test(v)?v:'';
 
+// the @ID line under a name, everywhere (friend screen, nameplates, invites): loaded at start
+{const st=document.createElement('style');st.textContent='.uid{display:block;color:#8fc8ff;font-size:11px;line-height:1.3}.np .uid{font-size:11px;text-align:center}';document.head.appendChild(st);}
 // ---- the screen
 function nameScreen(){let el=document.getElementById('namescreen');if(el)return el;
   el=document.createElement('div');el.id='namescreen';el.className='screen dim hidden';
@@ -46,8 +48,7 @@ function nameScreen(){let el=document.getElementById('namescreen');if(el)return 
     #namescreen input{width:100%;box-sizing:border-box;font-family:var(--ui-font);font-size:17px;padding:7px 9px}
     #namescreen .nm-prev{margin:12px 0 4px;padding:8px 10px;border:2px solid #556;border-radius:6px;background:rgba(0,0,0,.25);text-align:left}
     #namescreen .nm-prev b{display:block;font-size:17px}#namescreen .nm-prev span{color:#8fc8ff;font-size:13px}
-    #namescreen .nm-err{color:#ff9a8a;font-size:13px;min-height:1.3em;text-align:left}#namescreen .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
-    .uid{display:block;color:#8fc8ff;font-size:11px;line-height:1.3}.np .uid{font-size:11px;text-align:center}`;document.head.appendChild(st);
+    #namescreen .nm-err{color:#ff9a8a;font-size:13px;min-height:1.3em;text-align:left}#namescreen .row{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}`;document.head.appendChild(st);
   const upd=()=>{const n=cleanName($('nm-name').value,true),y=$('nm-yomi').value.trim(),id=romaId(y||n),pv=$('nm-prev');pv.textContent='';
     const b=document.createElement('b');b.textContent=n||'（表示名）';const s=document.createElement('span');s.textContent=id?'@'+id:'@ID（よみを入れてください）';pv.append(b,s);
     $('nm-err').textContent='';return{n,y,id};};
