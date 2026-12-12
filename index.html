@@ -561,7 +561,7 @@
    Without the internet everything still works with the newest version already saved. Written with var inside one
    function so that the version opened in its place starts on a clean page. */
 (function(){
-  var VER='202612121430';window.AROMAN_VER=VER;
+  var VER='202612121451';window.AROMAN_VER=VER;
   var ON=location.protocol==='file:'||/\.github\.io$/.test(location.hostname)||/[?&]upd=1/.test(location.search);
   window.AROMAN_UPD_ON=ON;
   function run(){var s=document.getElementById('aro-main');if(!s||s.getAttribute('data-ran'))return;s.setAttribute('data-ran','1');
@@ -4307,10 +4307,20 @@ function boxVisible(x0,y0,z0,x1,y1,z1,pl){
 const SAVE_KEY='voxelcraft.save.v2',SAVE_V1='voxelcraft.save.v1',SET_KEY='voxelcraft.settings.v1',MP_KEY='voxelcraft.mp.';
 function store(){try{return window.localStorage;}catch(e){return null;}}
 const isTouch=('ontouchstart' in window)||(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
-const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'stick',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:12,btn:64,name:'',skin:0,peaceful:false};
+const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'stick',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:15,btn:64,name:'',skin:0,peaceful:false};
 try{const s=store();const j=s&&s.getItem(SET_KEY);if(j)Object.assign(settings,JSON.parse(j));}catch(e){}
 // phones move with the stick by default (12/12). Settings saved before that carried the old default (the arrow buttons), so switch once; choosing the buttons again in 設定 stays.
 if(!settings.mc2){settings.mc2=1;settings.moveCtl='stick';}
+// 1日 = 15分（朝8分・昼2分・夕方1分・夜4分）. Settings with the old 12-minute default move to 15 once.
+if(!settings.day2){settings.day2=1;if(settings.day===12)settings.day=15;}
+// The day goes at different speeds: dayTime 0 is sunrise, 0.25 noon, 0.5 sunset. From dawn (0.97, when the sky
+// starts to brighten): 朝 to 0.20, 昼 to 0.42, 夕方 to 0.53 (dark), 夜 to 0.97 — 8 : 2 : 1 : 4 of the day's length.
+const DAY_PH=[[0.23,8],[0.22,2],[0.11,1],[0.44,4]];
+function dayAdvance(t,dt){let left=dt;const total=Math.max(60,(settings.day||15)*60);let u=((t-0.97)%1+1)%1;
+  for(let k=0;k<8&&left>1e-9;k++){let a=0,i=0;while(i<3&&u>=a+DAY_PH[i][0]){a+=DAY_PH[i][0];i++;}
+    const len=DAY_PH[i][0],sec=total*DAY_PH[i][1]/15,rate=len/sec,room=a+len-u,need=room/rate;
+    if(left<need){u+=left*rate;left=0;}else{u=a+len+1e-7;left-=need;if(u>=1)u-=1;}}
+  return((u+0.97)%1+1)%1;}
 settings.skin=clamp(settings.skin|0,0,5);
 // ---- key bindings (2 keys per action, editable in Settings) ----
 const KEY_ACTIONS=[['forward','前へ進む'],['back','後ろへ下がる'],['left','左へ移動'],['right','右へ移動'],['lookUp','視点を上へ'],['lookDown','視点を下へ'],['lookLeft','視点を左へ'],['lookRight','視点を右へ'],['jump','ジャンプ・泳ぐ・上昇'],['sprint','ダッシュ（前進しながら）'],
@@ -10103,7 +10113,7 @@ function sanitizeState(s){
   return{p:[clamp(p[0],-3e6,3e6),clamp(p[1],-64,512),clamp(p[2],-3e6,3e6)],y:num(s.y),x:clamp(num(s.x),-1.6,1.6),h:validItem(s.h|0)?s.h|0:0,k:clamp(s.k|0,0,5),a:s.a|0,d:clamp(s.d|0,0,2),
     u:typeof s.u==='string'&&/^[A-Za-z0-9]{1,20}$/.test(s.u)?s.u:'',fc:typeof s.fc==='string'&&/^\d{6}$/.test(s.fc)?s.fc:'',
     vi:clamp(s.vi|0,0,32),cs:typeof s.cs==='string'&&/^s[a-z0-9]{4,14}$/.test(s.cs)?s.cs:'',sd:typeof s.sd==='string'&&s.sd.length<=6000&&/^[A-Za-z0-9+/=]+$/.test(s.sd)?s.sd:'',
-    hp:clamp(s.hp|0,0,40),rd:clamp(s.rd|0,0,1e7),dd:s.dd?1:0,sp:clamp(s.sp|0,0,2),kb:typeof s.kb==='string'&&s.kb.length<=64?s.kb:'',lf:clamp(s.lf|0,0,1e7),ms:sanitizeMS(s.ms)};
+    dz:s.dz?1:0,hp:clamp(s.hp|0,0,40),rd:clamp(s.rd|0,0,1e7),dd:s.dd?1:0,sp:clamp(s.sp|0,0,2),kb:typeof s.kb==='string'&&s.kb.length<=64?s.kb:'',lf:clamp(s.lf|0,0,1e7),ms:sanitizeMS(s.ms)};
 }
 // the host's match state (1v1 / 個人戦): phase, round, map, who is in, who is still up, scores, time left
 function sanitizeMS(m){if(!m||typeof m!=='object')return null;const S=v=>typeof v==='string'&&v.length<=64?v:'',L=a=>Array.isArray(a)?a.slice(0,16).map(S).filter(Boolean):[];
@@ -10341,7 +10351,7 @@ function wireNet(net){
     for(const q of list){
       let r=MP.remotes.get(q.id);
       if(!r){r={id:q.id,name:'',pos:q.s.p.slice(),tgt:q.s.p.slice(),yaw:q.s.y,tyaw:q.s.y,pitch:q.s.x,bodyYaw:q.s.y,walk:0,amp:0,swing:0,sneak:false,held:0,skin:0,ready:true,el:null,last:now};MP.remotes.set(q.id,r);}
-      if(q.n)r.name=q.n;r.d=q.s.d|0;if(r.holdT>0)r.pend=q.s.p;else r.tgt=q.s.p;r.tyaw=q.s.y;r.pitch=q.s.x;r.held=q.s.h;r.skin=q.s.k;r.vi=q.s.vi|0;r.uid=q.s.u||'';r.frc=q.s.fc||'';r.cs=q.s.cs||'';if(q.s.cs&&q.s.sd&&typeof cskRemember==='function')cskRemember(q.s.cs,q.s.sd);r.hp=q.s.hp;r.rd=q.s.rd;r.dd=q.s.dd;r.sp=q.s.sp;r.kb=q.s.kb;r.lf=q.s.lf|0;r.ms=q.s.ms;
+      if(q.n)r.name=q.n;r.d=q.s.d|0;if(r.holdT>0)r.pend=q.s.p;else r.tgt=q.s.p;r.tyaw=q.s.y;r.pitch=q.s.x;r.held=q.s.h;r.skin=q.s.k;r.vi=q.s.vi|0;r.dz=q.s.dz|0;r.uid=q.s.u||'';r.frc=q.s.fc||'';r.cs=q.s.cs||'';if(q.s.cs&&q.s.sd&&typeof cskRemember==='function')cskRemember(q.s.cs,q.s.sd);r.hp=q.s.hp;r.rd=q.s.rd;r.dd=q.s.dd;r.sp=q.s.sp;r.kb=q.s.kb;r.lf=q.s.lf|0;r.ms=q.s.ms;
       {const P=q.s.p,o=r.rxP;if(!o||o[0]!==P[0]||o[1]!==P[1]||o[2]!==P[2]||now-r.rxT>300){if(o){const g=Math.max(0.04,(now-r.rxT)/1000),v=[(P[0]-o[0])/g,(P[1]-o[1])/g,(P[2]-o[2])/g];r.vel=Math.hypot(v[0],v[2])>24?[0,0,0]:v;}r.rxP=P.slice();r.rxT=now;}}r.sneak=!!(q.s.a&2);r.eat=!!(q.s.a&4);r.aim=!!(q.s.a&8);r.raise=!!(q.s.a&16);r.swimT=(q.s.a&32)?1:(q.s.a&64)?0.55:0;if((q.s.a&1)&&r.swing<=0)r.swing=1;{const hb=!!(q.s.a&128);if(hb&&!r.hb&&!(r.hurtT>0.12)&&typeof remoteHurtFx==='function')remoteHurtFx(r);r.hb=hb;}r.last=now;
     }
   });
@@ -10384,7 +10394,7 @@ function remoteProj(b){const d=Math.hypot(b.v[0],b.v[1],b.v[2])||1;
 function mpChat(t){if(MP.active)mpNet().chat(t);}
 function mpTick(dt){
   if(!MP.active)return;const net=mpNet();
-  net.sendPos({u:typeof myIdRaw==='function'?myIdRaw():'',fc:typeof frD==='function'?frD().code:'',p:player.pos.map(v=>Math.round(v*100)/100),y:Math.round(player.yaw*1000)/1000,x:Math.round(player.pitch*1000)/1000,h:heldId(),k:settings.skin,a:(swingP<0.7?1:0)|(player.sneak?2:0)|(eating.on?4:0)|(((charge.on&&kindOf(charge.id)!=='trident')||slotLoaded(inv[sel]))?8:0)|(charge.on&&kindOf(charge.id)==='trident'?16:0)|((player.swimAmt||0)>0.8?32:(player.swimAmt||0)>0.3?64:0)|(player.hurtT>0?128:0),d:curDim,vi:typeof vipWire==='function'?vipWire():0,cs:typeof cskWire==='function'?cskWire().cs:'',sd:typeof cskWire==='function'?cskWire().sd:'',...(typeof mpStateExtra==='function'?mpStateExtra():null)});
+  net.sendPos({dz:player.dead?1:0,u:typeof myIdRaw==='function'?myIdRaw():'',fc:typeof frD==='function'?frD().code:'',p:player.pos.map(v=>Math.round(v*100)/100),y:Math.round(player.yaw*1000)/1000,x:Math.round(player.pitch*1000)/1000,h:heldId(),k:settings.skin,a:(swingP<0.7?1:0)|(player.sneak?2:0)|(eating.on?4:0)|(((charge.on&&kindOf(charge.id)!=='trident')||slotLoaded(inv[sel]))?8:0)|(charge.on&&kindOf(charge.id)==='trident'?16:0)|((player.swimAmt||0)>0.8?32:(player.swimAmt||0)>0.3?64:0)|(player.hurtT>0?128:0),d:curDim,vi:typeof vipWire==='function'?vipWire():0,cs:typeof cskWire==='function'?cskWire().cs:'',sd:typeof cskWire==='function'?cskWire().sd:'',...(typeof mpStateExtra==='function'?mpStateExtra():null)});
   if(MP.pending.length){const e=MP.pending;MP.pending=[];for(let i=0;i<e.length;i+=8000)net.sendEdits(e.slice(i,i+8000));}
   const now=performance.now(),k=1-Math.exp(-18*dt);
   for(const r of MP.remotes.values()){
@@ -19225,6 +19235,178 @@ setInterval(()=>{try{fivCheck();}catch(e){}},700);
     b.onclick=()=>openInvite(FRN.from||'pause');}})();
 {const _r=frRender;frRender=function(){const r=_r.apply(this,arguments);const b=document.getElementById('fr-invite-btn');if(b)b.style.display=frInWorld()?'':'none';return r;};}
 
+// ================================================================ 共有モブ（マルチプレイでモブを1つにそろえる）
+// In a shared world the host's game is the only one that spawns and moves creatures. Five times a second it sends
+// every guest the creatures near them (and the mobs' arrows and fireballs in flight); the guests draw exactly those.
+//  - A creature goes after whichever player is nearest: the host runs its brain with that player "standing in" for
+//    the host's own player (msySwapIn), and anything that would hurt the host then goes to that guest instead.
+//  - A guest's sword or arrow on a creature is sent to the host, which applies it; the guest who kills it gets the drops.
+//  - Monsters also spawn around guests, as long as the host's world is loaded there. A guest who walks out of the
+//    host's loaded area has their own creatures again until they come back (the host says who it covers).
+//  - The time of day comes from the host too, so night falls for everyone together.
+const MSY={T:0,shared:false,lastRx:0,cov:false,prox:new Map(),swap:null,myHits:new Map(),ghosts:[],sentT:0,dropped:new Set()};
+const MSY_KEYS=['pos','vel','dead','sprint','sneak','flying','riding','fx','yaw','pitch','invuln'];
+function msyHostOn(){return MP.active&&MP.isHost&&MP.remotes.size>0&&!!world&&!world.arena&&!(typeof DUEL!=='undefined'&&DUEL.on)&&state!=='title';}
+function msyGuest(){return MP.active&&!MP.isHost&&MSY.shared;}
+function msyMyId(){try{return MP.kind==='room'?RoomNet.myPeer:(Online.peer&&Online.peer.id);}catch(e){return null;}}
+// ---- the host: which guests its loaded world covers
+function msyMeshed(x,z){const c=world.getChunk(Math.floor(x)>>4,Math.floor(z)>>4);return!!(c&&c.meshed);}
+function msyCovered(){const out=[];if(!msyHostOn())return out;
+  for(const r of MP.remotes.values()){if(!r.pos||(r.d|0)!==curDim){r.msyCov=false;continue;}const[x,,z]=r.pos,m=r.msyCov?8:20;
+    r.msyCov=msyMeshed(x,z)&&msyMeshed(x+m,z)&&msyMeshed(x-m,z)&&msyMeshed(x,z+m)&&msyMeshed(x,z-m);if(r.msyCov)out.push(r);}
+  return out;}
+// ---- standing a guest in for the host's player while creatures think about them
+function msySwapIn(r){const s={};for(const k of MSY_KEYS)s[k]=player[k];
+  player.pos=r.pos.slice();player.vel=[0,0,0];player.dead=!!r.dz;player.sprint=false;player.sneak=!!r.sneak;player.flying=false;player.riding=null;
+  player.fx={};player.yaw=r.yaw||0;player.pitch=r.pitch||0;player.invuln=0;MSY.swap={r,save:s,hits:[]};}
+function msySwapOut(){const S=MSY.swap;if(!S)return;const kb=player.vel.slice(),fx=player.fx;for(const k in S.save)player[k]=S.save[k];MSY.swap=null;
+  const fxl=Object.entries(fx||{}).map(([k,v])=>[k,v.lvl|0,Math.round(v.t||0)]).slice(0,6);
+  if(fxl.length&&typeof renderEffects==='function')renderEffects();
+  if(S.hits.length||Math.hypot(kb[0],kb[1],kb[2])>0.01||fxl.length)msyTo(S.r.id,{k:'h',h:S.hits.slice(0,8),kb:kb.map(v=>Math.round(v*100)/100),fx:fxl});}
+{const _h=hurt;hurt=function(n,cause,src){if(MSY.swap){MSY.swap.hits.push([Math.max(0,Math.min(40,+n||0)),String(cause||'mob').slice(0,24),Array.isArray(src)?src.map(v=>Math.round(v*10)/10):null]);return true;}return _h.apply(this,arguments);};}
+{const _m=message;message=function(){if(MSY.swap)return;return _m.apply(this,arguments);};}
+// ---- the host: creatures think with the nearest player in mind
+{const _u=updateMobs;updateMobs=function(dt,sky){
+  if(msyGuest())return msyGuestUpdate(dt);
+  if(!msyHostOn())return _u.apply(this,arguments);
+  const R=msyCovered();if(!R.length)return _u.apply(this,arguments);
+  const all=mobs.splice(0),groups=[[]].concat(R.map(()=>[]));
+  for(const m of all){let bi=0;
+    if(!(m.rider===player||m.tame||m.leashed||m.def.move==='boss')){let bd=(m.pos[0]-player.pos[0])**2+(m.pos[2]-player.pos[2])**2;
+      R.forEach((r,i)=>{const d=(m.pos[0]-r.pos[0])**2+(m.pos[2]-r.pos[2])**2;if(d<bd){bd=d;bi=i+1;}});}
+    groups[bi].push(m);}
+  const out=[];
+  for(let g=0;g<groups.length;g++){if(!groups[g].length)continue;mobs.push(...groups[g]);
+    if(g>0)msySwapIn(R[g-1]);try{_u.call(this,dt,sky);}finally{if(g>0)msySwapOut();}out.push(...mobs.splice(0));}
+  mobs.push(...out);};}
+// monsters spawn around the guests too (the limit grows with the players)
+{const _s=trySpawnWalkers;trySpawnWalkers=function(dt,sky){
+  if(msyGuest())return;
+  const r0=_s.apply(this,arguments);
+  if(msyHostOn()){MSY.spT=(MSY.spT||0)-dt;if(MSY.spT<=0){MSY.spT=1;const R=msyCovered(),keep=spawnTimer;
+    for(const r of R){if(r.dz)continue;spawnTimer=0;msySwapIn(r);try{_s.call(this,0,sky);}finally{msySwapOut();}}spawnTimer=keep;}}
+  return r0;};}
+{const _c=monsterCap;monsterCap=function(){const c=_c.apply(this,arguments);return msyHostOn()?c*(1+msyCovered().length):c;};}
+{const _t=tickSpawners;tickSpawners=function(){if(msyGuest())return;return _t.apply(this,arguments);};}
+{const _o=onChunkCreated;onChunkCreated=function(c){if(msyGuest()){c.spawns=null;return;}return _o.apply(this,arguments);};}
+// the mobs' arrows and fireballs hit guests too
+{const _p=updateMobProjs;updateMobProjs=function(dt){
+  if(msyGuest())return msyGhostUpdate(dt,_p);
+  if(msyHostOn()){const R=msyCovered();
+    if(R.length)for(let i=mprojs.length-1;i>=0;i--){const q=mprojs[i];if(!q.owner||!q.owner.def)continue;
+      const np=[q.pos[0]+q.vel[0]*dt,q.pos[1]+q.vel[1]*dt,q.pos[2]+q.vel[2]*dt];let hit=null,at=null;
+      for(const r of R){if(r.dz)continue;const p=r.pos;
+        for(let k=1;k<=4&&!hit;k++){const t=k/4,x=q.pos[0]+(np[0]-q.pos[0])*t,y=q.pos[1]+(np[1]-q.pos[1])*t,z=q.pos[2]+(np[2]-q.pos[2])*t;
+          if(x>p[0]-0.45&&x<p[0]+0.45&&z>p[2]-0.45&&z<p[2]+0.45&&y>p[1]-0.1&&y<p[1]+1.9){hit=r;at=[x,y,z];}}
+        if(hit)break;}
+      if(hit){msySwapIn(hit);try{mprojHit(q,at,null);}finally{msySwapOut();}mprojs.splice(i,1);}}}
+  return _p.apply(this,arguments);};}
+// a guest killed it: the drops are theirs
+{const _d=mobDrops;mobDrops=function(m){if(m&&m.killer==='remote'&&!m.huid)return;return _d.apply(this,arguments);};}
+// ---- sending
+function msyPack(m){let f=0;if(m.baby)f|=1;if(m.hurtT>0.2)f|=2;if(m.deathT>0)f|=4;if(m.onFire>0||m.burnT>0)f|=8;if(m.sheared)f|=16;if(m.tame)f|=32;if(m.saddled)f|=64;
+  if(m.aim)f|=128;if(m.sit)f|=256;if(m.fuse>0)f|=512;if(m.swingT>0.15)f|=1024;if(m.graze>0)f|=2048;if(m.charged)f|=4096;
+  const e={};if(m.size)e.s=m.size;if(m.wool)e.w=m.wool;if(m.held)e.h=m.held;if(m.name)e.n=String(m.name).slice(0,24);if(m.fuse>0)e.f=Math.round(m.fuse*100)/100;
+  const r1=v=>Math.round(v*100)/100;
+  return[m.uid,m.type,r1(m.pos[0]),r1(m.pos[1]),r1(m.pos[2]),r1(m.yaw),r1(m.headYaw||0),Math.round(m.hp*10)/10,f,Object.keys(e).length?e:0,r1(m.headPitch||0)];}
+function msySend(o){const net=msyNet();if(!net)return;
+  if(MP.kind==='room'){if(RoomNet.room)RoomNet.room.emit('mob',o).catch(e=>{if(!MSY.warned&&e&&e.code==='not_permitted'){MSY.warned=true;}});}
+  else if(Online.isHost)Online._bcast(Object.assign({t:'mob'},o));else Online._toHost(Object.assign({t:'mob'},o));}
+function msyTo(id,o){o.to=id;if(MP.kind==='room')msySend(o);else{try{Online._send(Online.conns[id],Object.assign({t:'mob'},o));}catch(e){}}}
+function msyNet(){return MP.active?mpNet():null;}
+XMOD_TICK.push(dt=>{
+  if(!MP.active)return;
+  // the host: a picture of the creatures near the guests, 5 times a second
+  if(msyHostOn()){MSY.T-=dt;if(MSY.T>0)return;MSY.T=0.2;const R=msyCovered();
+    const near=p=>R.some(r=>Math.abs(p[0]-r.pos[0])<80&&Math.abs(p[2]-r.pos[2])<80);
+    const ms=[];for(const m of mobs){if(m.def.move==='boss'&&m.type==='dragon'){if(near(m.pos))ms.push(msyPack(m));continue;}if(near(m.pos))ms.push(msyPack(m));if(ms.length>=90)break;}
+    const qs=[];for(const q of mprojs){if(q.ghost||!near(q.pos))continue;qs.push([q.kind,...q.pos.map(v=>Math.round(v*100)/100),...q.vel.map(v=>Math.round(v*100)/100),q.g||0]);if(qs.length>=30)break;}
+    msySend({k:'s',d:curDim,c:R.map(r=>r.id),tm:Math.round(dayTime*10000)/10000,m:ms,q:qs});return;}
+  // a guest: am I in the host's world? (no picture for 2 seconds: my own creatures again)
+  if(!MP.isHost){const want=MSY.cov&&performance.now()-MSY.lastRx<2000;if(want!==MSY.shared)msySetShared(want);}
+});
+// ---- receiving
+function msyRecv(o,fromId){if(!o||typeof o!=='object')return;
+  if(o.k==='s'&&!MP.isHost){if((o.d|0)!==curDim||!Array.isArray(o.m)){MSY.cov=false;return;}const me=msyMyId();
+    MSY.cov=Array.isArray(o.c)&&o.c.includes(me);MSY.lastRx=performance.now();
+    if(isFinite(o.tm)&&gameRules.doDaylightCycle!==false){const t=((+o.tm)%1+1)%1;let dd=t-dayTime;dd-=Math.round(dd);if(Math.abs(dd)>0.002)dayTime=t;}
+    if(MSY.cov){if(!MSY.shared)msySetShared(true);msyApply(o.m,Array.isArray(o.q)?o.q:[]);}return;}
+  if(o.k==='h'&&!MP.isHost){if(o.to!==msyMyId())return;
+    for(const h of Array.isArray(o.h)?o.h.slice(0,8):[]){if(!Array.isArray(h))continue;const n=Math.max(0,Math.min(40,+h[0]||0));if(n>0)hurt(n,String(h[1]||'mob').slice(0,24),Array.isArray(h[2])&&h[2].length===3&&h[2].every(Number.isFinite)?h[2]:null);}
+    if(Array.isArray(o.kb)&&o.kb.length===3&&o.kb.every(Number.isFinite)&&mode==='survival'&&!player.dead){for(let i=0;i<3;i++)player.vel[i]+=Math.max(-14,Math.min(14,o.kb[i]));}
+    for(const f of Array.isArray(o.fx)?o.fx.slice(0,6):[]){if(Array.isArray(f)&&typeof f[0]==='string'&&mode==='survival'&&!player.dead)addEffect(player,f[0],f[1]|0,Math.max(1,Math.min(120,+f[2]||5)));}
+    return;}
+  if(o.k==='x'&&MP.isHost){   // a guest hit a creature
+    const m=mobs.find(z=>z.uid===o.u);if(!m||m.deathT>0)return;const r=MP.remotes.get(fromId);
+    if(r&&Math.hypot(m.pos[0]-r.pos[0],m.pos[2]-r.pos[2])>40)return;   // too far to be true
+    const dmg=Math.max(0,Math.min(40,+o.dmg||0)),dir=Array.isArray(o.dir)&&o.dir.length===3&&o.dir.every(Number.isFinite)?o.dir.map(v=>Math.max(-3,Math.min(3,v))):null;
+    if(o.fire)m.onFire=Math.max(m.onFire||0,4);
+    mobHurt(m,dmg,dir,o.s==='proj'?'proj':'player');if(m.hp<=0)m.killer='remote';}}
+// ---- a guest: drawing the host's creatures
+function msySetShared(on){MSY.shared=on;
+  if(on){for(let i=mobs.length-1;i>=0;i--)if(!mobs[i].huid)mobs.splice(i,1);for(let i=mprojs.length-1;i>=0;i--)if(mprojs[i].owner&&mprojs[i].owner.def)mprojs.splice(i,1);}
+  else{for(let i=mobs.length-1;i>=0;i--)if(mobs[i].huid)mobs.splice(i,1);MSY.prox.clear();for(let i=mprojs.length-1;i>=0;i--)if(mprojs[i].ghost)mprojs.splice(i,1);}}
+function msyApply(list,qs){const seen=new Set(),now=performance.now();
+  for(const a of list.slice(0,120)){if(!Array.isArray(a)||a.length<9)continue;const[u,type,x,y,z,yaw,hy,hp,f,e,hp2]=a;
+    if(!MOB[type]||![x,y,z,yaw].every(Number.isFinite))continue;seen.add(u);let m=MSY.prox.get(u);const ex=e&&typeof e==='object'?e:{};
+    if(!m){m=makeMob(type,x,y,z,{size:ex.s|0||undefined,baby:!!(f&1)});m.huid=u;m.persist=true;m.yaw=yaw;m.tgt=[x,y,z];m.walk=0;m.walkAmp=0;
+      if(f&1){m.age=-1e9;}MSY.prox.set(u,m);mobs.push(m);}
+    m.tgt=[x,y,z];m.tyaw=yaw;m.thy=+hy||0;m.thp=+hp2||0;m.hp=+hp||0;
+    if(!!(f&1)!==!!m.baby)setBaby(m,!!(f&1));if(m.baby)m.age=-1e9;
+    if(f&2){if(!(m.hurtT>0.25)){m.hurtT=0.4;}}
+    if(f&4){if(!(m.deathT>0)){m.deathT=0.0001;mobSound(m,'die');msyMaybeDrops(m);}}
+    m.onFire=f&8?1:0;m.sheared=!!(f&16);m.tame=!!(f&32);m.saddled=!!(f&64);m.aim=!!(f&128);m.sit=!!(f&256);m.swingT=f&1024?0.3:Math.max(0,(m.swingT||0));m.graze=f&2048?0.5:0;m.charged=!!(f&4096);
+    m.fuse=ex.f||0;if(ex.w)m.wool=ex.w;m.held=ex.h||m.held;if(ex.n)m.name=ex.n;if(ex.s&&m.size!==ex.s){m.size=ex.s;m.hw=0.26*m.size;m.hh=0.52*m.size;}
+    m.rxT=now;}
+  for(const[u,m]of MSY.prox)if(!seen.has(u)){
+    if(m.deathT>0&&m.deathT<0.7)continue;   // let it finish falling over
+    if(!m.deathT&&MSY.myHits.has(u)&&now-MSY.myHits.get(u)<1500&&m.hp<=1)msyMaybeDrops(m);
+    MSY.prox.delete(u);const i=mobs.indexOf(m);if(i>=0)mobs.splice(i,1);}
+  // their arrows and fireballs, just to see
+  for(let i=mprojs.length-1;i>=0;i--)if(mprojs[i].ghost)mprojs.splice(i,1);
+  for(const q of qs.slice(0,40)){if(!Array.isArray(q)||q.length<8||typeof q[0]!=='string'||!q.slice(1,8).every(Number.isFinite))continue;
+    mprojs.push({kind:q[0].slice(0,10),pos:[q[1],q[2],q[3]],vel:[q[4],q[5],q[6]],g:q[7],age:0,ghost:true,owner:null,dmg:0});}}
+function msyMaybeDrops(m){const u=m.huid;if(MSY.dropped.has(u))return;const t=MSY.myHits.get(u);if(!t||performance.now()-t>2500)return;
+  MSY.dropped.add(u);try{const s=m.pos.slice();mobDrops(m);m.pos=s;}catch(e){}if(MSY.dropped.size>500)MSY.dropped.clear();}
+function msyGuestUpdate(dt){const k=1-Math.exp(-12*dt);
+  for(let i=mobs.length-1;i>=0;i--){const m=mobs[i];if(!m.huid){mobs.splice(i,1);continue;}
+    m.t=(m.t||0)+dt;m.hurtT=Math.max(0,(m.hurtT||0)-dt);m.swingT=Math.max(0,(m.swingT||0)-dt);
+    if(m.deathT>0){m.deathT+=dt;if(m.deathT>0.75){mobs.splice(i,1);MSY.prox.delete(m.huid);puff(m.pos[0],m.pos[1]+m.hh*0.4,m.pos[2],Math.min(16,6+m.hw*8));}continue;}
+    const t=m.tgt||m.pos,dx=t[0]-m.pos[0],dy=t[1]-m.pos[1],dz=t[2]-m.pos[2],far=Math.hypot(dx,dy,dz)>8;
+    const ox=m.pos[0],oz=m.pos[2];
+    if(far)m.pos=t.slice();else{m.pos[0]+=dx*k;m.pos[1]+=dy*k;m.pos[2]+=dz*k;}
+    let d=(m.tyaw||0)-m.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));m.yaw+=d*k;
+    m.headYaw=lerp(m.headYaw||0,m.thy||0,k);m.headPitch=lerp(m.headPitch||0,m.thp||0,k);
+    const hs=far?0:Math.hypot(m.pos[0]-ox,m.pos[2]-oz)/Math.max(dt,1e-3);
+    m.walk+=hs*dt*(m.hw>0.5?1.5:m.hh<1?2.6:1.25);m.walkAmp=lerp(m.walkAmp||0,Math.min(1,hs/2),1-Math.exp(-8*dt));
+    m.onGround=true;m.vel=[0,0,0];
+    if(m.onFire>0&&Math.random()<dt*10)fxBits([m.pos[0],m.pos[1]+m.hh*0.5,m.pos[2]],T.FIREBALL,1,0.4,0.08);}}
+function msyGhostUpdate(dt,orig){
+  // my own thrown things work as usual; the host's creatures' shots only fly
+  const gh=[];for(let i=mprojs.length-1;i>=0;i--)if(mprojs[i].ghost)gh.push(mprojs.splice(i,1)[0]);
+  try{orig(dt);}finally{for(const q of gh){q.age+=dt;q.vel[1]-=q.g*dt;q.pos[0]+=q.vel[0]*dt;q.pos[1]+=q.vel[1]*dt;q.pos[2]+=q.vel[2]*dt;
+    const id=world.getBlock(Math.floor(q.pos[0]),Math.floor(q.pos[1]),Math.floor(q.pos[2]));if(q.age<3&&!SOLID[id])mprojs.push(q);}}}
+// ---- a guest hits one of the host's creatures: tell the host (the host decides; hp comes back in the picture)
+{const _h=mobHurt;mobHurt=function(m,dmg,dir,src){
+  if(m&&m.huid){if(m.deathT>0)return;
+    if(src==='player'||src==='proj'){MSY.myHits.set(m.huid,performance.now());m.hurtT=0.4;mobSound(m,'hurt');
+      if(typeof hpPop==='function')try{hpPop(m,Math.min(m.hp,+dmg||0));}catch(e){}
+      msySend({k:'x',u:m.huid,dmg:Math.round((+dmg||0)*100)/100,dir:Array.isArray(dir)?dir.map(v=>Math.round(v*100)/100):null,s:src,fire:m.onFireHit?1:0});}
+    return;}
+  return _h.apply(this,arguments);};}
+{const _i=interactMob;interactMob=function(m){if(m&&m.huid){toast('マルチプレイ中は、動物に乗る・エサをやるなどはホストだけができます');return true;}return _i.apply(this,arguments);};}
+// ---- the two connections
+(function(){
+  if(typeof Online!=='undefined'){const hr=Online._hostRecv,gr=Online._guestRecv;
+    Online._hostRecv=function(c,m){if(m&&m.t==='mob'){if(this.players[c.peer])msyRecv(m,c.peer);return;}return hr.call(this,c,m);};
+    Online._guestRecv=function(m){if(m&&m.t==='mob'){msyRecv(m,'host');return;}return gr.call(this,m);};}
+  if(typeof RoomNet!=='undefined'){const op=RoomNet._open;
+    RoomNet._open=async function(code,name){const r=await op.call(this,code,name);
+      try{this.room.on('mob',m=>{if(m.sameTab)return;const d=m.data||{};if(d.k==='s'||d.k==='h'){if(!this.isHost)msyRecv(d,m.peer);}else if(d.k==='x'&&this.isHost)msyRecv(d,m.peer);});}catch(e){}return r;};}
+})();
+// leaving: back to my own creatures
+{const _q=quitToTitle;quitToTitle=function(){MSY.shared=false;MSY.cov=false;MSY.prox.clear();return _q.apply(this,arguments);};}
+
 // ---------------------------------------------------------------- chunk streaming
 const OFFSETS=[];for(let dz=-16;dz<=16;dz++)for(let dx=-16;dx<=16;dx++)OFFSETS.push([dx,dz,Math.hypot(dx,dz)]);OFFSETS.sort((a,b)=>a[2]-b[2]);
 let frameCount=0;
@@ -19272,7 +19454,7 @@ function frame(now){
   if(!world)return;
   const sky=skyState();
   if(state==='title'){
-    if(!pcLiteOn())titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=(dayTime+dt/(settings.day*60))%1;
+    if(!pcLiteOn())titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=dayAdvance(dayTime,dt);
     streamChunks(titleCam.x,titleCam.z,Math.min(curRD(),5),8);
   }else if(state==='connecting'){
     if(MP.active)mpTick(dt);
@@ -19293,7 +19475,7 @@ function frame(now){
   }else{
     const running=state!=='paused'||MP.active;
     if(running){
-      gameTime+=dt;if(gameRules.doDaylightCycle)dayTime=(dayTime+dt/(settings.day*60))%1;
+      gameTime+=dt;if(gameRules.doDaylightCycle)dayTime=dayAdvance(dayTime,dt);
       updatePlayer(dt);survivalTick(dt);if(mode!=='survival')tickEffects(player,dt,true);updateEntities(dt);updateProjectiles(dt);updateMobs(dt,sky);oceanBoats(dt);mobAuraFx(dt);updateMobProjs(dt);updateClouds(dt);
       trySpawnWalkers(dt,sky);tickSpawners(dt);tickFurnaces(dt);tickSaplings(dt);endTick(dt);dimTick(dt);updateWeather(dt);tickSwitches(dt);tickCommandBlocks(dt);
     }

@@ -258,3 +258,12 @@
   自動アップデート版は src/boot_update.html の起動役が先に IndexedDB "aroman-update" の新しい版を見る。ゲーム本体は type="text/x-aroman" で止めてある。
   src/89zu_update.js が GitHub raw の version.json を見て、新しければ index.html を取って保存 → タイトル画面で再読み込み。
   GitHub: syuu61300-art/Aromancraft の index.html = dist/aromancraft.html、version.json = dist/version.json。
+
+## 12/12 午後 ボイス・招待・共有モブ・1日15分
+- ボイス: V／マイクボタン 1回でオン・もう1回でオフ（オンの間は声を出すと送る）。マルチ中の V は視点を変えない（F5）。
+- スマホの移動は初期設定スティック（settings.mc2 で一度だけ切替）。
+- 招待: src/89zv_invite.js。presence の iv/ivt（3分）。相手に #fiv-card。招待した人は「入れる」オフでも入れる（fivHostFor）。
+- 共有モブ: src/89zw_mobsync.js。ホストだけがモブを動かす。いちばん近いプレイヤーを狙う（msySwapIn で player を差し替え、hurt はそのゲストへ 'h'）。
+  5回/秒 'mob' {k:'s'} でゲストに近くのモブと弾。ゲストの攻撃は {k:'x'} でホストへ、倒した人にドロップ。ホストの読み込み範囲外のゲストは自分のモブ。
+  ルームの話題 'mob' を追加（declare_capabilities）。時刻もホストに合わせる。sendPos に dz（倒れている）。
+- 1日: dayAdvance（70_game.js）。夜明け0.97→朝8分→0.20→昼2分→0.42→夕方1分→0.53→夜4分。settings.day 既定15（12だった人は一度だけ15）。

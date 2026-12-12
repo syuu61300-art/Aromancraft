@@ -2,10 +2,20 @@
 const SAVE_KEY='voxelcraft.save.v2',SAVE_V1='voxelcraft.save.v1',SET_KEY='voxelcraft.settings.v1',MP_KEY='voxelcraft.mp.';
 function store(){try{return window.localStorage;}catch(e){return null;}}
 const isTouch=('ontouchstart' in window)||(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
-const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'stick',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:12,btn:64,name:'',skin:0,peaceful:false};
+const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'stick',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:15,btn:64,name:'',skin:0,peaceful:false};
 try{const s=store();const j=s&&s.getItem(SET_KEY);if(j)Object.assign(settings,JSON.parse(j));}catch(e){}
 // phones move with the stick by default (12/12). Settings saved before that carried the old default (the arrow buttons), so switch once; choosing the buttons again in 設定 stays.
 if(!settings.mc2){settings.mc2=1;settings.moveCtl='stick';}
+// 1日 = 15分（朝8分・昼2分・夕方1分・夜4分）. Settings with the old 12-minute default move to 15 once.
+if(!settings.day2){settings.day2=1;if(settings.day===12)settings.day=15;}
+// The day goes at different speeds: dayTime 0 is sunrise, 0.25 noon, 0.5 sunset. From dawn (0.97, when the sky
+// starts to brighten): 朝 to 0.20, 昼 to 0.42, 夕方 to 0.53 (dark), 夜 to 0.97 — 8 : 2 : 1 : 4 of the day's length.
+const DAY_PH=[[0.23,8],[0.22,2],[0.11,1],[0.44,4]];
+function dayAdvance(t,dt){let left=dt;const total=Math.max(60,(settings.day||15)*60);let u=((t-0.97)%1+1)%1;
+  for(let k=0;k<8&&left>1e-9;k++){let a=0,i=0;while(i<3&&u>=a+DAY_PH[i][0]){a+=DAY_PH[i][0];i++;}
+    const len=DAY_PH[i][0],sec=total*DAY_PH[i][1]/15,rate=len/sec,room=a+len-u,need=room/rate;
+    if(left<need){u+=left*rate;left=0;}else{u=a+len+1e-7;left-=need;if(u>=1)u-=1;}}
+  return((u+0.97)%1+1)%1;}
 settings.skin=clamp(settings.skin|0,0,5);
 // ---- key bindings (2 keys per action, editable in Settings) ----
 const KEY_ACTIONS=[['forward','前へ進む'],['back','後ろへ下がる'],['left','左へ移動'],['right','右へ移動'],['lookUp','視点を上へ'],['lookDown','視点を下へ'],['lookLeft','視点を左へ'],['lookRight','視点を右へ'],['jump','ジャンプ・泳ぐ・上昇'],['sprint','ダッシュ（前進しながら）'],

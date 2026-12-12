@@ -45,7 +45,7 @@ function frame(now){
   if(!world)return;
   const sky=skyState();
   if(state==='title'){
-    if(!pcLiteOn())titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=(dayTime+dt/(settings.day*60))%1;
+    if(!pcLiteOn())titleCam.yaw+=dt*0.04;gameTime+=dt;dayTime=dayAdvance(dayTime,dt);
     streamChunks(titleCam.x,titleCam.z,Math.min(curRD(),5),8);
   }else if(state==='connecting'){
     if(MP.active)mpTick(dt);
@@ -66,7 +66,7 @@ function frame(now){
   }else{
     const running=state!=='paused'||MP.active;
     if(running){
-      gameTime+=dt;if(gameRules.doDaylightCycle)dayTime=(dayTime+dt/(settings.day*60))%1;
+      gameTime+=dt;if(gameRules.doDaylightCycle)dayTime=dayAdvance(dayTime,dt);
       updatePlayer(dt);survivalTick(dt);if(mode!=='survival')tickEffects(player,dt,true);updateEntities(dt);updateProjectiles(dt);updateMobs(dt,sky);oceanBoats(dt);mobAuraFx(dt);updateMobProjs(dt);updateClouds(dt);
       trySpawnWalkers(dt,sky);tickSpawners(dt);tickFurnaces(dt);tickSaplings(dt);endTick(dt);dimTick(dt);updateWeather(dt);tickSwitches(dt);tickCommandBlocks(dt);
     }
