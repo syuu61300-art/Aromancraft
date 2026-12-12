@@ -1,12 +1,13 @@
 // ================================================================ ボイスチャット — an original take on the classic "proximity voice chat" mod
 // In multiplayer, your microphone is sent in short slices (8 kHz, μ-law) through the same connection as chat,
 // and played back from where the speaker stands: louder when close, silent past 48 blocks, from the right direction.
-// Push to talk (hold V / hold the mic button). A double tap on it switches to an open mic that sends only while you speak.
-XMOD_LIST.push(['voice','ボイスチャット','マルチプレイで声が届く。近いほど大きく、方向もわかる（Vキー長押し／[[mic]]長押しで話す・[[mic]]ダブルタップで常時オン）']);
-const VC={mic:null,src:null,proc:null,sink:null,talkKey:false,talkBtn:false,open:false,buf:new Uint8Array(4096),bn:0,phase:0,acc:0,accN:0,
+// One press of V (PC) or the mic button (phone and PC) turns voice chat on, the next press turns it off. While it is on,
+// your voice is sent whenever you speak (a short pause keeps it going), and the microphone is let go when it is turned off.
+XMOD_LIST.push(['voice','ボイスチャット','マルチプレイで声が届く。近いほど大きく、方向もわかる（Vキー／[[mic]]を1回押すとオン、もう1回でオフ）']);
+const VC={mic:null,src:null,proc:null,sink:null,open:false,buf:new Uint8Array(4096),bn:0,phase:0,acc:0,accN:0,
   seq:0,lastSend:0,level:0,quietT:0,spk:new Map(),btn:null,hud:null,err:'',req:false,RATE:8000,CHUNK:1280};
 function vcOn(){return xmodOn('voice')&&typeof MP!=='undefined'&&MP.active;}
-function vcTalking(){return VC.talkKey||VC.talkBtn||(VC.open&&VC.quietT>0);}
+function vcTalking(){return VC.open&&VC.quietT>0;}
 // ---- μ-law (telephone) coding: 1 byte per sample
 function muEnc(s){let x=Math.round(clamp(s,-1,1)*32767);const sign=x<0?0x80:0;if(x<0)x=-x;if(x>32635)x=32635;x+=0x84;
   let e=7;for(let m=0x4000;(x&m)===0&&e>0;e--,m>>=1);const man=(x>>(e+3))&0x0f;return(~(sign|(e<<4)|man))&0xff;}
@@ -31,7 +32,7 @@ async function vcStartMic(){
 function vcCapture(inp,rate){
   // level meter for the open mic
   let pk=0;for(let i=0;i<inp.length;i+=4)pk=Math.max(pk,Math.abs(inp[i]));VC.level=pk;
-  if(VC.open){if(pk>0.06)VC.quietT=0.6;}
+  if(VC.open){if(pk>0.035)VC.quietT=1.0;}
   if(!vcOn()||!vcTalking()){VC.bn=0;return;}
   const step=rate/VC.RATE;
   for(let i=0;i<inp.length;i++){VC.acc+=inp[i];VC.accN++;VC.phase+=1;
@@ -75,26 +76,28 @@ function vcHear(m){
     RoomNet.voice=function(m){if(this.room)this.room.emit('voice',m).catch(e=>{if(!VC.warned){VC.warned=true;toast(e&&e.code==='not_permitted'?'この共有ルームでは声を送る権限がありません':'声を送れませんでした');}});};
   }
 })();
-// ---- controls
-window.addEventListener('keydown',e=>{if(e.code==='KeyV'&&state==='play'&&vcOn()&&!(e.target&&e.target.tagName==='INPUT')){if(!e.repeat){VC.talkKey=true;vcStartMic();}}});
-window.addEventListener('keyup',e=>{if(e.code==='KeyV')VC.talkKey=false;});
+// ---- controls: press once = on, press again = off (V on a keyboard, the mic button on a phone or with the mouse)
+function vcStopMic(){if(VC.mic){try{VC.mic.getTracks().forEach(t=>t.stop());}catch(e){}VC.mic=null;}try{VC.proc&&VC.proc.disconnect();VC.src&&VC.src.disconnect();}catch(e){}VC.proc=VC.src=null;VC.bn=0;}
+async function vcToggle(){
+  if(VC.open){VC.open=false;VC.quietT=0;vcStopMic();toast('ボイスチャット オフ');return;}
+  VC.open=true;VC.quietT=0;
+  const ok=await vcStartMic();if(!ok){VC.open=false;return;}
+  if(VC.open)toast('ボイスチャット オン（話すと届きます。もう一度押すとオフ）');else vcStopMic();}
+window.addEventListener('keydown',e=>{if(e.code==='KeyV'&&state==='play'&&vcOn()&&!e.repeat&&!(e.target&&e.target.tagName==='INPUT'))vcToggle();});
 function vcButton(){
-  if(VC.btn)return;const b=addTopButton('t-voice','mic','ボイスチャット（長押しで話す・ダブルタップで常時オン）',()=>{});if(!b)return;VC.btn=b;
-  let lastTap=0;
-  b.addEventListener('pointerdown',async e=>{const now=performance.now();
-    if(now-lastTap<320){VC.open=!VC.open;VC.talkBtn=false;toast(VC.open?'声を出すと自動で送ります（常時オン）':'押している間だけ送ります');lastTap=0;if(VC.open)vcStartMic();return;}
-    lastTap=now;VC.talkBtn=true;vcStartMic();});
-  const up=()=>{VC.talkBtn=false;};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);
+  if(VC.btn)return;const b=addTopButton('t-voice','mic','ボイスチャット（1回押すとオン、もう1回でオフ）',()=>{});if(!b)return;VC.btn=b;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();vcToggle();});
 }
 XMOD_TICK.push(dt=>{
   const on=vcOn()&&state!=='title';
   if(on)vcButton();if(VC.btn)VC.btn.style.display=on?'':'none';
   if(VC.quietT>0)VC.quietT-=dt;
-  if(VC.btn){const live=vcTalking()&&VC.mic;{const k=live?'rec':VC.open?'micOpen':'mic';if(VC.btn._k!==k){VC.btn._k=k;VC.btn.innerHTML=ico(k);}}VC.btn.style.background=live?'rgba(200,40,40,0.75)':VC.open?'rgba(60,140,80,0.6)':'';}
+  if(VC.btn){const live=vcTalking()&&VC.mic;{const k=live?'rec':VC.open&&VC.mic?'micOpen':'mic';if(VC.btn._k!==k){VC.btn._k=k;VC.btn.innerHTML=ico(k);}}VC.btn.style.background=live?'rgba(200,40,40,0.75)':VC.open&&VC.mic?'rgba(60,140,80,0.7)':'';}
   // who is talking
-  if(!VC.hud){if(!on)return;const h=document.createElement('div');h.id='vc-hud';h.style.cssText='position:absolute;left:10px;top:150px;z-index:3;pointer-events:none;font-size:13px;color:#fff;text-shadow:1px 1px 0 #000';document.body.appendChild(h);VC.hud=h;}
+  if(!VC.hud){if(!on)return;const h=document.createElement('div');h.id='vc-hud';h.style.cssText='position:absolute;left:10px;top:184px;z-index:3;pointer-events:none;font-size:13px;color:#fff;text-shadow:1px 1px 0 #000';document.body.appendChild(h);VC.hud=h;}
   const now=performance.now(),names=[];for(const[n,sp]of VC.spk)if(sp.shown>now)names.push(n);
   if(vcTalking()&&VC.mic&&on)names.unshift(myName()+'（あなた）');
-  const txt=on?names.map(n=>'[[speaker]] '+n).join('\n'):'';if(VC.hud._t!==txt){VC.hud._t=txt;VC.hud.style.whiteSpace='pre';VC.hud.innerHTML=icoHTML(txt);}
-  if(!on&&VC.mic&&!(typeof MP!=='undefined'&&MP.active)){VC.mic.getTracks().forEach(t=>t.stop());VC.mic=null;try{VC.proc.disconnect();VC.src.disconnect();}catch(e){}}
+  if(VC.open&&VC.mic&&on)names.unshift('[[mic]] ボイスチャット オン（'+(document.body.classList.contains('touch')?'[[mic]]':'V')+' でオフ）');
+  const txt=on?names.map(n=>n.startsWith('[[mic]]')?n:'[[speaker]] '+n).join('\n'):'';if(VC.hud._t!==txt){VC.hud._t=txt;VC.hud.style.whiteSpace='pre';VC.hud.innerHTML=icoHTML(txt);}
+  if(!on&&(VC.mic||VC.open)&&!(typeof MP!=='undefined'&&MP.active)){VC.open=false;vcStopMic();}   // left the world: voice chat goes off
 });

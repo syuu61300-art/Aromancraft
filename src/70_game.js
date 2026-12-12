@@ -2,8 +2,10 @@
 const SAVE_KEY='voxelcraft.save.v2',SAVE_V1='voxelcraft.save.v1',SET_KEY='voxelcraft.settings.v1',MP_KEY='voxelcraft.mp.';
 function store(){try{return window.localStorage;}catch(e){return null;}}
 const isTouch=('ontouchstart' in window)||(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
-const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'dpad',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:12,btn:64,name:'',skin:0,peaceful:false};
+const settings={damage:true,autoSprint:false,autoJump:true,rapidTrigger:true,moveCtl:'stick',nightAdapt:true,showClock:false,showFps:false,perfPanel:false,bob:true,fs:true,rawMouse:true,rd:isTouch?4:6,fov:75,sens:6,vol:70,music:50,amb:60,fx:85,ui:60,day:12,btn:64,name:'',skin:0,peaceful:false};
 try{const s=store();const j=s&&s.getItem(SET_KEY);if(j)Object.assign(settings,JSON.parse(j));}catch(e){}
+// phones move with the stick by default (12/12). Settings saved before that carried the old default (the arrow buttons), so switch once; choosing the buttons again in 設定 stays.
+if(!settings.mc2){settings.mc2=1;settings.moveCtl='stick';}
 settings.skin=clamp(settings.skin|0,0,5);
 // ---- key bindings (2 keys per action, editable in Settings) ----
 const KEY_ACTIONS=[['forward','前へ進む'],['back','後ろへ下がる'],['left','左へ移動'],['right','右へ移動'],['lookUp','視点を上へ'],['lookDown','視点を下へ'],['lookLeft','視点を左へ'],['lookRight','視点を右へ'],['jump','ジャンプ・泳ぐ・上昇'],['sprint','ダッシュ（前進しながら）'],
