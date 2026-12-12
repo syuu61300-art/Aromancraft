@@ -536,7 +536,7 @@ window.addEventListener('keydown',e=>{
   else if(act==='chat'){keys[c]=false;openChat('');}
   else if(act==='command'){keys[c]=false;openChat('/');}
   else if(act==='debug')$('debug').classList.toggle('hidden');
-  else if(act==='camera')cycleCam();
+  else if(act==='camera'){if(!(c==='KeyV'&&typeof vcOn==='function'&&vcOn()))cycleCam();}   // in voice chat V is for talking (F5 still switches the view)
   else if(act==='hud')$('hud').classList.toggle('hidden');
   else if(act==='pick')pickBlock();
   else if(c==='Escape'&&lookMode!=='lock')pauseGame();

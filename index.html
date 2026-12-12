@@ -561,7 +561,7 @@
    Without the internet everything still works with the newest version already saved. Written with var inside one
    function so that the version opened in its place starts on a clean page. */
 (function(){
-  var VER='202612120426';window.AROMAN_VER=VER;
+  var VER='202612121357';window.AROMAN_VER=VER;
   var ON=location.protocol==='file:'||/\.github\.io$/.test(location.hostname)||/[?&]upd=1/.test(location.search);
   window.AROMAN_UPD_ON=ON;
   function run(){var s=document.getElementById('aro-main');if(!s||s.getAttribute('data-ran'))return;s.setAttribute('data-ran','1');
@@ -9512,7 +9512,7 @@ window.addEventListener('keydown',e=>{
   else if(act==='chat'){keys[c]=false;openChat('');}
   else if(act==='command'){keys[c]=false;openChat('/');}
   else if(act==='debug')$('debug').classList.toggle('hidden');
-  else if(act==='camera')cycleCam();
+  else if(act==='camera'){if(!(c==='KeyV'&&typeof vcOn==='function'&&vcOn()))cycleCam();}   // in voice chat V is for talking (F5 still switches the view)
   else if(act==='hud')$('hud').classList.toggle('hidden');
   else if(act==='pick')pickBlock();
   else if(c==='Escape'&&lookMode!=='lock')pauseGame();
